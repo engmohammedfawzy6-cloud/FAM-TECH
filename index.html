@@ -166,7 +166,7 @@ const V={
 };
 function render(){
  const t=T.find(x=>x[0]==tab);$('#ttl').textContent=t[3];$('#sub').textContent=db.company;
- $('#nav').innerHTML=T.filter(x=>!['fix','log','cr','ex','rep','mv','rx','qt','po','ct'].includes(x[0])&&(x[0]!='tr'||(can('fin')&&can('price')))).map(x=>`<button data-t="${x[0]}" class="${tab==x[0]?'on':''}"><svg class="i" viewBox="0 0 24 24">${I[x[2]]}</svg>${x[1]}</button>`).join('');
+ $('#nav').innerHTML=T.filter(x=>!['fix','log','cr','ex','rep','mv','rx','qt','po','ct','pr'].includes(x[0])&&(x[0]!='tr'||(can('fin')&&can('price')))).map(x=>`<button data-t="${x[0]}" class="${tab==x[0]?'on':''}"><svg class="i" viewBox="0 0 24 24">${I[x[2]]}</svg>${x[1]}</button>`).join('');
  $('#main').innerHTML=V[tab]()}
 
 /* ---------- actions ---------- */
@@ -1122,6 +1122,92 @@ $('#main').addEventListener('input',e=>{if(e.target.id=='q'){q=e.target.value;$(
 $('#main').addEventListener('change',e=>{const s=e.target.closest('[data-st]');if(s){db.repairs.find(r=>r.id==s.dataset.st).status=s.value;save();render()}});
 $('#nav').addEventListener('click',e=>{const b=e.target.closest('[data-t]');if(b){tab=b.dataset.t;render();window.scrollTo(0,0)}});
 $('#md').addEventListener('click',e=>{if(e.target.id=='md')hide()});
+
+/* ---- purchase requests (طلبات الشراء): need with no prices → suppliers' quotes → manager picks one → PO → receive with sell price ---- */
+{const ix=T.findIndex(x=>x[0]=='po');T.splice(ix,0,['pr','طلبات','menu','طلبات الشراء'])}
+const prs=()=>db.prs||(db.prs=[]),fpr=id=>prs().find(x=>x.id==id),prOpen=r=>['جديد','عروض أسعار'].includes(r.status);
+const PRC={'جديد':'#f59e0b','عروض أسعار':'#38bdf8','اتعمل أمر شراء':'#34d399'};
+const otot=(r,o)=>r.lines.reduce((t,l,k)=>t+(o.prices[k]>0?o.prices[k]*l.qty:0),0),ofull=(r,o)=>r.lines.every((l,k)=>o.prices[k]>0);
+const unm=u=>{const x=db.users.find(y=>y.u==u);return x?(x.name||x.u):(u||'')};
+let prf='مفتوحة';
+V.pr=()=>{const P=can('price'),boss=me.role=='مدير',l=prs().slice().reverse().filter(r=>prf=='الكل'||(prf=='مفتوحة'?prOpen(r):r.status==prf));
+ return back()+`<button class="btn w" data-a="npr">＋ طلب شراء جديد</button><p class="em" style="margin:8px 0">اكتب البضاعة المطلوبة بس — المشتريات تضيف عروض الموردين، والمدير يختار المورد</p><div class="chips">${['مفتوحة','اتعمل أمر شراء','الكل'].map(f=>`<button data-a="prf" data-id="${f}" class="${prf==f?'on':''}">${f}</button>`).join('')}</div>`+
+ (l.map(r=>{const os=r.offers||[],fl=os.filter(o=>ofull(r,o)),best=(fl.length?fl:os).reduce((m,o)=>Math.min(m,otot(r,o)),Infinity),ch=os.find(o=>o.id==r.chosen),op=prOpen(r);
+  return `<div class="c"><div class="r"><b>${esc(r.no)} <span class="tg" style="--tc:${PRC[r.status]||'#888'}">${r.status}</span></b><small>${r.date}</small></div>
+  <small>${r.lines.map(x=>esc(x.name)+' ×'+fmt(x.qty)+(x.spec?' ('+esc(x.spec)+')':'')).join('، ')}</small>${r.note?`<small style="color:var(--mut)">${esc(r.note)}</small>`:''}
+  <div class="r"><small>طلب: ${esc(unm(r.by))} · ${fmt(os.length)} عرض سعر</small>${P&&os.length?`<small>${ch?'المورد: <b>'+esc(ch.sup)+'</b> · '+fmt(otot(r,ch))+' ج.م':'أقل عرض: <b>'+fmt(best)+' ج.م</b>'}</small>`:''}</div>
+  ${op&&boss&&os.length?`<div class="c al" style="margin:0">مستني اختيارك للمورد</div>`:''}
+  <div class="row">${op&&can('buy')&&P?`<button class="btn s" data-a="nof" data-id="${r.id}">＋ عرض سعر مورد</button>`:''}${os.length&&P?`<button class="btn s ${op&&boss?'':'g'}" data-a="cmp" data-id="${r.id}">${op&&boss?'مقارنة واختيار المورد':'العروض'}</button>`:''}${r.po?`<button class="btn s g" data-a="gopo">أمر ${esc(r.po)}</button>`:''}${op&&(boss||(r.by==me.u&&!os.length))?`<button class="btn s d" data-a="dpr" data-id="${r.id}">✕</button>`:''}</div>${r.left&&r.left.length?`<small class="bad">مش متوفر عند المورد: ${r.left.map(esc).join('، ')}</small>`:''}</div>`}).join('')||'<p class="em">لا توجد طلبات</p>')};
+A.gopr=()=>{tab='pr';render();window.scrollTo(0,0)};A.prf=id=>{prf=id;render()};
+A.dpr=id=>ask('حذف طلب الشراء؟',()=>{db.prs=prs().filter(x=>x.id!=id)});
+/* 1) the request: items, quantities and specs only */
+A.npr=()=>{const r={lines:[{name:'',qty:1,spec:''}],note:''};
+ const draw=()=>{$('#mb').innerHTML=`<h3>طلب شراء جديد</h3><p class="em">اكتب الأصناف والكميات والمواصفات بس — من غير أسعار ولا مورد</p><datalist id="prdl">${db.items.map(i=>`<option value="${esc(i.name)}">`).join('')}</datalist>`+
+  r.lines.map((l,k)=>`<div class="c" style="gap:6px"><div class="r"><b>صنف ${fmt(k+1)}</b>${r.lines.length>1?`<button class="x" data-rx="${k}">✕</button>`:''}</div><input data-rn="${k}" list="prdl" placeholder="اسم الصنف *" value="${esc(l.name)}"><div class="row"><input data-rq="${k}" type="number" min="1" step="any" inputmode="decimal" placeholder="الكمية" value="${esc(l.qty)}" style="flex:0 0 96px"><input data-rs="${k}" placeholder="المواصفات (مقاس، خامة، ماركة...)" value="${esc(l.spec)}" style="flex:1"></div></div>`).join('')+
+  `<button class="btn w g" id="pra" style="margin-bottom:12px">＋ صنف تاني</button><label>ملاحظات<input id="prn" value="${esc(r.note)}"></label><div class="row"><button class="btn" id="fs">حفظ الطلب</button><button class="btn g" id="fc">إلغاء</button></div>`;
+  const rd=()=>{$('#mb').querySelectorAll('[data-rn]').forEach(i=>r.lines[+i.dataset.rn].name=i.value);$('#mb').querySelectorAll('[data-rq]').forEach(i=>r.lines[+i.dataset.rq].qty=i.value);$('#mb').querySelectorAll('[data-rs]').forEach(i=>r.lines[+i.dataset.rs].spec=i.value);r.note=$('#prn').value};
+  $('#pra').onclick=()=>{rd();r.lines.push({name:'',qty:1,spec:''});draw();$(`[data-rn="${r.lines.length-1}"]`).focus()};
+  $('#mb').querySelectorAll('[data-rx]').forEach(b=>b.onclick=()=>{rd();r.lines.splice(+b.dataset.rx,1);draw()});
+  $('#fc').onclick=hide;
+  $('#fs').onclick=()=>{rd();const ls=r.lines.map(l=>({name:String(l.name).trim(),qty:parseFloat(l.qty)||0,spec:String(l.spec).trim()})).filter(l=>l.name);if(!ls.length)return toast('اكتب صنف واحد على الأقل');if(ls.some(l=>l.qty<=0))return toast('اكتب كمية كل صنف');
+   ls.forEach(l=>{const it=db.items.find(i=>i.name==l.name);if(it)l.iid=it.id});
+   prs().push({id:uid(),no:docNo('PR-',prs()),date:today(),by:me.u,status:'جديد',lines:ls,note:r.note.trim(),offers:[]});log('طلب شراء جديد');save();hide();prf='مفتوحة';tab='pr';render();toast('اتحفظ طلب الشراء')}};
+ draw();show()};
+/* 2) a supplier's quote on a request (new supplier allowed); one quote per supplier, re-entering updates it */
+A.nof=(id,oid)=>{const r=fpr(id);if(!r)return;if(!can('price'))return toast('محتاج صلاحية الأسعار');const ex=oid&&(r.offers||[]).find(x=>x.id==oid);
+ const o=ex?{sup:ex.sup,prices:r.lines.map((l,k)=>ex.prices[k]||''),specs:r.lines.map((l,k)=>ex.specs[k]||''),days:ex.days||'',terms:ex.terms||'كاش',note:ex.note||''}:{sup:'',prices:r.lines.map(()=>''),specs:r.lines.map(()=>''),days:'',terms:'كاش',note:''};
+ let nw=0;const nf={name:'',phone:'',spec:'',terms:'كاش'};
+ const draw=()=>{const sl=db.parties.filter(p=>p.type=='s'),used=(r.offers||[]).filter(x=>!ex||x.id!=ex.id).map(x=>x.sup);
+  $('#mb').innerHTML=`<h3>عرض سعر مورد — ${esc(r.no)}</h3><label>المورد<select id="osp" ${ex?'disabled':''}><option value="">— اختر المورد —</option>${sl.map(p=>`<option value="${esc(p.name)}" ${!nw&&o.sup==p.name?'selected':''}>${esc(p.name)}${p.spec?' — '+esc(p.spec):''}${used.includes(p.name)?' (ليه عرض)':''}</option>`).join('')}<option value="__new" ${nw?'selected':''}>＋ مورد جديد</option></select></label>`+
+  (nw?`<div class="c"><label>اسم المورد / المحل *<input id="onn" value="${esc(nf.name)}"></label><label>رقم التليفون<input id="onp" inputmode="tel" value="${esc(nf.phone)}"></label><label>التخصص<input id="ons" value="${esc(nf.spec)}"></label></div>`:'')+
+  r.lines.map((l,k)=>`<div class="c" style="gap:6px"><b>${esc(l.name)} × ${fmt(l.qty)}</b>${l.spec?`<small style="color:var(--mut)">المطلوب: ${esc(l.spec)}</small>`:''}<div class="row"><input data-op="${k}" type="number" step="any" min="0" inputmode="decimal" placeholder="سعر الوحدة" value="${esc(o.prices[k])}" style="flex:0 0 120px"><input data-os="${k}" placeholder="مواصفات المورد / الماركة" value="${esc(o.specs[k])}" style="flex:1"></div></div>`).join('')+
+  `<small class="em" style="display:block;margin:-4px 0 10px">سيب السعر فاضي لو الصنف مش متوفر عند المورد ده</small><div class="row"><label style="flex:1">مدة التوريد (يوم)<input id="odd" type="number" min="0" inputmode="numeric" value="${esc(o.days)}"></label><label style="flex:1">الدفع<select id="otm">${['كاش','آجل'].map(x=>`<option ${o.terms==x?'selected':''}>${x}</option>`).join('')}</select></label></div><label>ملاحظات<input id="onote" value="${esc(o.note)}"></label><div class="r" style="margin:6px 0 12px"><span>إجمالي العرض</span><b id="otl"></b></div><div class="row"><button class="btn" id="fs">حفظ العرض</button><button class="btn g" id="fc">إلغاء</button></div>`;
+  const rd=()=>{const v=$('#osp').value;if(!ex&&v!='__new')o.sup=v;$('#mb').querySelectorAll('[data-op]').forEach(i=>o.prices[+i.dataset.op]=i.value);$('#mb').querySelectorAll('[data-os]').forEach(i=>o.specs[+i.dataset.os]=i.value);o.days=$('#odd').value;o.terms=$('#otm').value;o.note=$('#onote').value;if(nw){nf.name=$('#onn').value;nf.phone=$('#onp').value;nf.spec=$('#ons').value}};
+  const tl=()=>{rd();$('#otl').textContent=fmt(r.lines.reduce((t,l,k)=>t+(parseFloat(o.prices[k])||0)*l.qty,0))+' ج.م'};tl();
+  $('#mb').querySelectorAll('[data-op]').forEach(i=>i.oninput=tl);
+  $('#osp').onchange=e=>{rd();nw=e.target.value=='__new'?1:0;if(!nw)o.sup=e.target.value;draw();if(nw)$('#onn').focus()};
+  $('#fc').onclick=hide;
+  $('#fs').onclick=()=>{rd();let sup=o.sup;if(nw){if(!nf.name.trim())return toast('اكتب اسم المورد الجديد');nf.terms=o.terms;sup=addParty('s',nf)}else if(!sup)return toast('اختر المورد أو أضف مورد جديد');
+   const pr=o.prices.map(x=>parseFloat(x)||0);if(!pr.some(x=>x>0))return toast('اكتب سعر صنف واحد على الأقل');
+   r.offers=r.offers||[];const same=ex||r.offers.find(x=>x.sup==sup),of={id:same?same.id:uid(),sup,prices:pr,specs:o.specs.map(x=>String(x).trim()),days:parseFloat(o.days)||0,terms:o.terms,note:o.note.trim(),by:me.u,date:today()};
+   if(same)Object.assign(same,of);else r.offers.push(of);if(r.status=='جديد')r.status='عروض أسعار';log('عرض سعر من '+sup+' على '+r.no);save();hide();render();toast(same?'اتعدّل عرض '+sup:'اتضاف عرض '+sup)}};
+ draw();show()};
+/* 3) compare quotes; the manager picks one and it becomes a purchase order with that supplier */
+A.cmp=id=>{const r=fpr(id);if(!r||!can('price'))return;const op=prOpen(r),boss=me.role=='مدير',os=(r.offers||[]).slice().sort((a,b)=>(ofull(r,b)-ofull(r,a))||(otot(r,a)-otot(r,b))),many=os.length>1;
+ const lo=r.lines.map((l,k)=>{const v=os.map(o=>o.prices[k]).filter(x=>x>0);return v.length?Math.min(...v):0}),fl=os.filter(o=>ofull(r,o)),bestT=fl.length?Math.min(...fl.map(o=>otot(r,o))):-1;
+ $('#mb').innerHTML=`<h3>عروض ${esc(r.no)}</h3><p class="em">${op&&boss?'قارن واختار المورد اللي هتشتري منه — الأرخص في كل صنف عليه ✓':'العروض اللي وصلت على الطلب'}</p>`+
+ os.map(o=>{const t=otot(r,o),ch=r.chosen==o.id,miss=r.lines.filter((l,k)=>!(o.prices[k]>0)).length;
+  return `<div class="c" style="${ch?'border-color:#34d399':''}"><div class="r"><b>${esc(o.sup)}${ch?' <span class="tg" style="--tc:#34d399">المختار</span>':''}${many&&t==bestT&&ofull(r,o)?' <span class="tg" style="--tc:#34d399">أرخص عرض</span>':''}</b><b>${fmt(t)} ج.م</b></div>`+
+  r.lines.map((l,k)=>{const p=o.prices[k],cheap=many&&p>0&&p==lo[k];return `<div class="li"><span style="flex:1">${esc(l.name)} × ${fmt(l.qty)}${o.specs[k]?`<br><small style="color:var(--mut)">${esc(o.specs[k])}</small>`:''}</span>${p>0?`<b class="${cheap?'ok':''}">${fmt(p)}${cheap?' ✓':''}</b>`:'<small class="bad">مش متوفر</small>'}</div>`}).join('')+
+  `<small>${o.days?'التوريد خلال '+fmt(o.days)+' يوم · ':''}${esc(o.terms||'كاش')}${miss?' · ناقص '+fmt(miss)+' صنف':''}${o.note?' · '+esc(o.note):''}</small>`+
+  (op?`<div class="row">${boss?`<button class="btn s" data-ch="${o.id}">اختيار المورد ده وتنفيذ</button>`:''}${can('buy')?`<button class="btn s g" data-ed="${o.id}">تعديل</button>`:''}${boss?`<button class="btn s d" data-od="${o.id}">✕</button>`:''}</div>`:'')+`</div>`}).join('')+
+ `<div class="row"><button class="btn g" id="fc">إغلاق</button></div>`;show();$('#fc').onclick=hide;
+ $('#mb').querySelectorAll('[data-ed]').forEach(b=>b.onclick=()=>A.nof(r.id,b.dataset.ed));
+ $('#mb').querySelectorAll('[data-od]').forEach(b=>b.onclick=()=>{r.offers=r.offers.filter(x=>x.id!=b.dataset.od);if(!r.offers.length)r.status='جديد';save();A.cmp(r.id);render()});
+ $('#mb').querySelectorAll('[data-ch]').forEach(b=>b.onclick=()=>{const o=r.offers.find(x=>x.id==b.dataset.ch),miss=r.lines.filter((l,k)=>!(o.prices[k]>0)).map(l=>l.name);
+  ask(`تنفيذ الطلب مع <b>${esc(o.sup)}</b> بـ ${fmt(otot(r,o))} ج.م؟${miss.length?`<br><small style="color:var(--mut)">مش متوفر عنده: ${miss.map(esc).join('، ')}</small>`:''}`,()=>prChoose(r,o))})};
+function prChoose(r,o){const miss=r.lines.filter((l,k)=>!(o.prices[k]>0)).map(l=>l.name);
+ const ls=r.lines.map((l,k)=>({id:l.iid&&db.items.some(i=>i.id==l.iid)?l.iid:'',name:l.name,qty:l.qty,price:o.prices[k],spec:o.specs[k]||l.spec||''})).filter(l=>l.price>0);
+ db.pos=db.pos||[];const no=docNo('PO-',db.pos);db.pos.push({id:uid(),no,date:today(),status:'مفتوح',sup:o.sup,lines:ls,note:[r.note,'من طلب '+r.no].filter(Boolean).join(' — '),fromPR:r.no});
+ r.status='اتعمل أمر شراء';r.chosen=o.id;r.po=no;r.left=miss;log('اختيار '+o.sup+' لطلب '+r.no+' — أمر '+no);tab='po';window.scrollTo(0,0);setTimeout(()=>toast('اتعمل أمر الشراء '+no+' مع '+o.sup),60)}
+/* 4) receiving: confirm qty/price, set the sell price, new items get a warehouse and enter stock */
+A.porc=id=>{const o=fpo(id),p=pName('s',o.sup),cr=p&&p.terms=='آجل';
+ $('#mb').innerHTML=`<h3>استلام ${esc(o.no)} — ${esc(o.sup)}</h3><p class="em">راجع الكميات والأسعار اللي وصلت فعلاً، واكتب سعر البيع عشان الأصناف تدخل المخزن</p>`+
+ o.lines.map((l,k)=>{const it=db.items.find(i=>i.id==l.id);return `<div class="c" style="gap:6px"><b>${esc(l.name)}${it?'':' <span class="tg" style="--tc:#38bdf8">صنف جديد</span>'}</b>${l.spec?`<small style="color:var(--mut)">${esc(l.spec)}</small>`:''}<div class="row"><label style="flex:1;margin:0">الكمية<input type="number" min="0" step="any" value="${l.qty}" data-rq="${k}"></label><label style="flex:1;margin:0">سعر الشراء<input type="number" step="any" value="${l.price}" data-rp="${k}"></label><label style="flex:1;margin:0">سعر البيع *<input type="number" step="any" value="${it&&it.sell?it.sell:''}" data-rs="${k}"></label></div>${it?'':`<label style="margin:0">المخزن<select data-rw="${k}">${db.whs.map(w=>`<option>${esc(w)}</option>`).join('')}</select></label>`}</div>`}).join('')+
+ `<label>طريقة الدفع<select id="cpm">${PM.filter(x=>cr||!x.startsWith('آجل')).map(x=>`<option>${x}</option>`).join('')}</select></label><div class="row"><button class="btn" id="fs">استلام ودخول المخزن</button><button class="btn g" id="fc">إلغاء</button></div>`;show();$('#fc').onclick=hide;
+ $('#fs').onclick=()=>{const v=k=>parseFloat($(`[data-${k}]`).value)||0,ls=o.lines.map((l,k)=>({l,k,qty:v('rq="'+k+'"'),price:v('rp="'+k+'"'),sell:v('rs="'+k+'"'),wh:$(`[data-rw="${k}"]`)?$(`[data-rw="${k}"]`).value:''})).filter(x=>x.qty>0);
+  if(!ls.length)return toast('مفيش كميات');const ns=ls.find(x=>!x.sell);if(ns)return toast('اكتب سعر البيع لـ '+ns.l.name);
+  const pm=$('#cpm').value,c=pm.startsWith('آجل');if(!p)addParty('s',{name:o.sup,phone:'',spec:''});let made=0;
+  const out=ls.map(x=>{let it=db.items.find(i=>i.id==x.l.id);if(!it){it={id:uid(),name:x.l.name,wh:x.wh||db.whs[0],cat:'',kind:'بضاعة عامة',cond:'جديد',barcode:nb(),code:x.l.spec||'',buy:x.price,sell:x.sell,qty:0,min:0,supplier:o.sup,ct:today()};db.items.push(it);x.l.id=it.id;made++}
+   it.qty+=x.qty;it.buy=x.price;it.sell=x.sell;if(!it.supplier)it.supplier=o.sup;return {id:it.id,name:it.name,qty:x.qty,price:x.price,cost:x.price}});
+  const t=out.reduce((a,l)=>a+l.qty*l.price,0),no=docNo('PUR-',db.purchases);
+  db.purchases.push({id:uid(),no,date:today(),supplier:o.sup,lines:out,disc:0,pm,pi:null,due:c?addDays(+pm.split(' ')[1]):'',paid:!c,total:t,tax:0,taxAmt:0,fromPO:o.no});o.status='اتورّد';o.pur=no;
+  log('استلام أمر شراء '+o.no+' — فاتورة '+no);save();hide();render();toast('دخلت المخزن'+(made?' ('+made+' صنف جديد)':'')+' واتعملت فاتورة شراء '+no)}};
+GA.nof='buy';
+{const pu9=V.purch;V.purch=()=>{const n=prs().filter(prOpen).length,m=(db.pos||[]).filter(o=>o.status=='مفتوح').length;return `<div class="row" style="margin-bottom:10px"><button class="btn g" data-a="gopr">📝 طلبات الشراء${n?' ('+fmt(n)+')':''}</button>${can('price')&&can('buy')?`<button class="btn g" data-a="gopo">🛒 أوامر الشراء${m?' ('+fmt(m)+')':''}</button>`:''}</div>`+pu9()}}
+{const mo8=V.more;V.more=()=>{const h=mo8(),re=/<button([^>]*)data-a="gopo"/;return re.test(h)?h.replace(re,(m,at)=>`<button${at}data-a="gopr">📝 طلبات الشراء</button><button${at}data-a="gopo"`):'<button class="btn w g" data-a="gopr">📝 طلبات الشراء</button>'+h}}
+{const ho8=V.home;V.home=()=>{const h=ho8();if(me.role!='مدير')return h;const w=prs().filter(r=>prOpen(r)&&(r.offers||[]).length).length,n=prs().filter(r=>r.status=='جديد').length;if(!w&&!n)return h;
+ return `<div class="c al" data-a="gopr" style="cursor:pointer;margin-bottom:12px">📝 ${w?fmt(w)+' طلب شراء مستني اختيارك للمورد':''}${w&&n?' · ':''}${n?fmt(n)+' طلب لسه من غير عروض':''}</div>`+h}}
 
 function enter(){$('#login').classList.add('hide');$('#app').classList.remove('hide');tab='home';render()}
 function doLogin(){const u=$('#lu').value.trim(),p=$('#lp').value,x=db.users.find(v=>v.u.toLowerCase()==u.toLowerCase());
