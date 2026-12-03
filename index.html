@@ -309,9 +309,10 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 const num=v=>{const n=parseFloat(String(v??'').replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/,/g,''));return isFinite(n)?n:0};
 const r2=n=>Math.round((+n||0)*100)/100;
-const fmt=n=>`<span class="num">${(r2(n)).toLocaleString('en-US',{maximumFractionDigits:2})}</span>`;
+const nf=n=>{const v=r2(n),neg=v<0,[i,d]=Math.abs(v).toFixed(2).split('.');const s=i.replace(/\B(?=(\d{3})+(?!\d))/g,'.')+(d!=='00'?','+d.replace(/0$/,''):'');return (neg?'-':'')+s};
+const fmt=n=>`<span class="num">${nf(n)}</span>`;
 const money=n=>`${fmt(n)} <small>ج.م</small>`;
-const plain=n=>(r2(n)).toLocaleString('en-US',{maximumFractionDigits:2});
+const plain=nf;
 const today=()=>{const d=new Date();d.setMinutes(d.getMinutes()-d.getTimezoneOffset());return d.toISOString().slice(0,10)};
 const dshow=d=>d?d.split('-').reverse().join('/'):'';
 const norm=s=>String(s||'').toLowerCase().replace(/[أإآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي').replace(/\s+/g,' ').trim();
