@@ -309,7 +309,7 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 const num=v=>{const n=parseFloat(String(v??'').replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/,/g,''));return isFinite(n)?n:0};
 const r2=n=>Math.round((+n||0)*100)/100;
-const nf=n=>{const v=r2(n),neg=v<0,[i,d]=Math.abs(v).toFixed(2).split('.');const s=i.replace(/\B(?=(\d{3})+(?!\d))/g,'.')+(d!=='00'?','+d.replace(/0$/,''):'');return (neg?'-':'')+s};
+const nf=n=>{const v=r2(n),neg=v<0,[i,d]=Math.abs(v).toFixed(2).split('.');const s=i.replace(/\B(?=(\d{3})+(?!\d))/g,',')+(d!=='00'?'.'+d.replace(/0$/,''):'');return (neg?'-':'')+s};
 const fmt=n=>`<span class="num">${nf(n)}</span>`;
 const money=n=>`${fmt(n)} <small>ج.م</small>`;
 const plain=nf;
