@@ -153,7 +153,7 @@ input[type=number],input.ltr{direction:ltr;text-align:right}
 .g2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .g3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px}
 .inrow{display:flex;gap:8px}
-.inrow input{flex:1}
+.inrow input,.inrow select{flex:1;min-width:0}
 .hint{font-size:13px;color:var(--mu);margin:-6px 0 12px}
 .hint.ok{color:var(--ok)}.hint.er{color:var(--er)}
 .btn{height:46px;padding:0 18px;border-radius:10px;border:1px solid var(--ln);background:var(--sf);font-weight:600;font-size:15px;display:inline-flex;align-items:center;justify-content:center;gap:8px;white-space:nowrap}
@@ -588,7 +588,7 @@ function itemForm(id,{preset={},onSaved}={}){
  <label class="fld"><span>نبّهني لما يوصل لـ</span><input name="min" type="number" inputmode="decimal" min="0" step="any" value="${esc(it.min)}" placeholder="مثلاً 5"></label></div>
  <label class="fld"><span>الباركود</span><div class="inrow"><input name="barcode" class="ltr" value="${esc(it.barcode)}" placeholder="امسحه أو سيبه فاضي وهيتعمل لوحده" autocomplete="off"><button type="button" class="btn ic" data-scan aria-label="مسح بالكاميرا">${ic('scan')}</button></div></label>
  <p class="hint" data-bc></p>
- <label class="fld"><span>المورد المعتاد</span><select name="sup">${opts(live('suppliers'),it.sup,'—')}</select></label>
+ <label class="fld"><span>المورد المعتاد</span>${supField(it.sup,'—')}</label>
  <label class="fld"><span>ملاحظات</span><textarea name="notes" placeholder="المقاس، الماركة، مكانه على الرف…">${esc(it.notes)}</textarea></label>
  <p class="hint">الكود الداخلي: <b class="num">${it.code}</b></p>`,
  foot:isNew&&!onSaved?`<button class="btn" data-save="again">حفظ وإضافة غيره</button><button class="btn pri" data-save="1">${ic('save')}حفظ</button>`:`<button class="btn pri" data-save="1">${ic('save')}حفظ</button>`});
@@ -598,6 +598,7 @@ function itemForm(id,{preset={},onSaved}={}){
  f('buy').oninput=prof;f('sell').oninput=prof;prof();f('barcode').oninput=bcChk;
  f('barcode').onkeydown=e=>{if(e.key==='Enter')e.preventDefault()};
  $('[data-scan]',o.el).onclick=()=>scan(c=>{f('barcode').value=c;bcChk()});
+ wireSup(o.el,'—');
  $('[data-img]',o.el).onclick=()=>$('[data-file]',o.el).click();
  $('[data-file]',o.el).onchange=async e=>{const fl=e.target.files[0];if(!fl)return;try{it.img=await resizeImg(fl);$('[data-img]',o.el).innerHTML=`<img src="${it.img}" alt="">`}catch(x){toast('الصورة دي مش راضية تفتح')}};
  $$('[data-save]',o.el).forEach(b=>b.onclick=()=>{
@@ -671,7 +672,7 @@ function purForm(id){
  const P=src?JSON.parse(JSON.stringify(src)):{id:uid(),no:nextNo('purchases'),date:today(),sup:'',ref:'',lines:[],disc:0,paid:0,notes:''};
  let upd=src?!!src.updBuy:true;
  const o=sheet({title:src?`تعديل فاتورة شراء ${P.no}`:`فاتورة شراء جديدة`,wide:true,body:`
- <div class="g2"><label class="fld"><span>المورد <em>*</em></span><div class="inrow"><select name="sup">${opts(live('suppliers'),P.sup,'اختار المورد')}</select><button type="button" class="btn ic" data-nsup aria-label="مورد جديد">${ic('plus')}</button></div></label>
+ <div class="g2"><label class="fld"><span>المورد <em>*</em></span>${supField(P.sup,'اختار المورد')}</label>
  <label class="fld"><span>التاريخ</span><input name="date" type="date" value="${P.date}"></label></div>
  <label class="fld"><span>رقم فاتورة المورد (لو فيه)</span><input name="ref" class="ltr" value="${esc(P.ref)}"></label>
  <div data-lines></div>
@@ -689,7 +690,7 @@ function purForm(id){
  L.onclick=e=>{if(e.target.closest('[data-rm]')){P.lines.splice(+e.target.closest('.line').dataset.i,1);drawL()}};
  const addIt=it=>{if(!it)return;const ex=P.lines.find(l=>l.item===it.id);if(ex){ex.qty=num(ex.qty)+1;toast('زودت الكمية')}else P.lines.push({item:it.id,qty:1,price:num(it.buy)});drawL();setTimeout(()=>{const ins=$$('.line [data-k=qty]',o.el);const t=ex?null:ins[ins.length-1];if(t){t.focus();t.select()}},80)};
  $('[data-add]',o.el).onclick=()=>itemPicker(addIt);
- $('[data-nsup]',o.el).onclick=()=>supForm(null,s=>{const sel=$('[name=sup]',o.el);sel.innerHTML=opts(live('suppliers'),s.id,'اختار المورد');P.sup=s.id});
+ wireSup(o.el,'اختار المورد',id=>{P.sup=id});
  drawL();
  $('[data-ok]',o.el).onclick=()=>{
   P.sup=$('[name=sup]',o.el).value;P.date=$('[name=date]',o.el).value||today();P.ref=$('[name=ref]',o.el).value.trim();P.notes=$('[name=notes]',o.el).value.trim();upd=$('[name=upd]',o.el).checked;P.updBuy=upd;
@@ -722,6 +723,14 @@ function printPur(p){const t=purTotal(p);printHTML(`<div class="doc">${docHead('
 /* =========================================================
    Suppliers
    ========================================================= */
+const NEWSUP='<option value="__new">➕ إضافة مورد جديد…</option>';
+function supField(sel,empty){return `<div class="inrow"><select name="sup">${opts(live('suppliers'),sel,empty)}${NEWSUP}</select><button type="button" class="btn ic" data-nsup aria-label="مورد جديد" title="إضافة مورد جديد">${ic('plus')}</button></div>`}
+function wireSup(root,empty,onPick){
+ const sel=$('[name=sup]',root);let prev=sel.value;
+ const add=()=>supForm(null,s=>{sel.innerHTML=opts(live('suppliers'),s.id,empty)+NEWSUP;sel.value=s.id;prev=s.id;onPick&&onPick(s.id)});
+ sel.onchange=()=>{if(sel.value==='__new'){sel.value=prev;add()}else{prev=sel.value;onPick&&onPick(prev)}};
+ $('[data-nsup]',root).onclick=add;
+}
 function supForm(id,onSaved){
  const s=id?{...byId('suppliers',id)}:{id:uid(),name:'',phone:'',address:'',open:'',notes:''};
  const o=sheet({title:id?'تعديل مورد':'مورد جديد',body:`<label class="fld"><span>اسم المورد <em>*</em></span><input name="name" value="${esc(s.name)}" autofocus></label>
