@@ -662,7 +662,7 @@ V.more=()=>{
   ${R.owner?row('backup','save','نسخة احتياطية','حفظ كل البيانات في ملف على الجهاز')+row('restore','save','استرجاع نسخة احتياطية','من ملف اتحفظ قبل كده'):''}
  </div>
  <div class="panel"><div class="ph"><h2>الإعدادات</h2></div>
-  ${R.owner?row('openLog','hist','سجل النشاط','مين ضاف أو عدّل أو مسح إيه وإمتى')+row('users','info','المستخدمين والصلاحيات',ownerUid()?fmt(live('users').length)+' مستخدم':'اعمل يوزر وباسورد للي شغالين معاك')+row('company','info','بيانات الشركة','بتظهر في الفواتير والملصقات')+row('units','box','الوحدات','قطعة، علبة، كرتونة…'):''}
+  ${R.owner?row('openLog','hist','سجل النشاط','مين ضاف أو عدّل أو مسح إيه وإمتى')+row('users','info','المستخدمين والصلاحيات',ownerUid()?fmt(live('users').length)+' مستخدم':'اعمل يوزر وباسورد للي شغالين معاك')+row('company','info','بيانات الشركة واسمك','بتظهر في الفواتير والملصقات')+row('units','box','الوحدات','قطعة، علبة، كرتونة…'):''}
   ${row('sync','cloud','المزامنة',SY.user?'متصل: '+esc(SY.user):'شغال على الجهاز ده بس')}
   <div class="row"><span>${ic(th==='dark'?'moon':'sun')}</span><span class="m"><b>المظهر</b></span><select style="width:auto" data-in="theme" aria-label="المظهر"><option value="auto" ${th==='auto'?'selected':''}>حسب الجهاز</option><option value="light" ${th==='light'?'selected':''}>فاتح</option><option value="dark" ${th==='dark'?'selected':''}>غامق</option></select></div>
  </div>
@@ -681,10 +681,11 @@ const ym=d=>(d||'').slice(0,7);
 const MONTHS=['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
 const mName=m=>m?MONTHS[+m.slice(5,7)-1]+' '+m.slice(0,4):'كل الشهور';
 const holderOf=r=>r&&r.h||'owner';
-function hName(h){if(!h||h==='owner')return role().owner?'انت':'صاحب البرنامج';if(h.startsWith('n:'))return h.slice(2);const u=byId('users',h);return u?u.name:'مستخدم'}
+const ownerNm=()=>settings().ownerName||'م. محمد فوزي';
+function hName(h){if(!h||h==='owner')return ownerNm();if(h.startsWith('n:'))return h.slice(2);const u=byId('users',h);return u?u.name:'مستخدم'}
 const myHolder=()=>role().owner?'owner':curUid();
 function holders(){
- const H=[{id:'owner',name:role().owner?'انت (صاحب البرنامج)':'صاحب البرنامج'}];const seen=new Set(['owner']);
+ const H=[{id:'owner',name:ownerNm()}];const seen=new Set(['owner']);
  live('users').filter(u=>u.active!==false).forEach(u=>{seen.add(u.id);H.push({id:u.id,name:u.name})});
  [...live('custody'),...live('expenses')].forEach(r=>{const h=r.h;if(h&&!seen.has(h)){seen.add(h);H.push({id:h,name:hName(h)})}});
  return H}
@@ -1071,7 +1072,7 @@ function diff(c,a,b){const ch=[];const ks=new Set([...Object.keys(a||{}),...Obje
   if(['buy','sell','open','min','qty','amount','paid','disc','fee'].includes(k)&&num(x)===num(y))continue;
   ch.push([FL[k]||k,k==='img'?(x?'صورة':'—'):fv(c,k,x),k==='img'?(y?'صورة جديدة':'اتشالت'):fv(c,k,y)])}
  return ch.slice(0,25)}
-function myName(){const r=role();if(r.owner)return'صاحب البرنامج';return r.name||(byId('users',curUid())||{}).name||SY.user||'مستخدم'}
+function myName(){const r=role();if(r.owner)return ownerNm();return r.name||(byId('users',curUid())||{}).name||SY.user||'مستخدم'}
 function logEntry(o){return{id:uid(),t:Date.now(),by:curUid()||'local',name:myName(),dev:isMob?'موبايل':'كمبيوتر',...o}}
 function writeLog(e){
  if(!S.log)S.log=[];S.log.push(e);
@@ -1089,7 +1090,7 @@ function logSave(c,prev,rec){
 }
 function logBatch(title,col,fn){LOGQ=[];try{fn()}finally{const q=LOGQ;LOGQ=null;
  if(q.length===1)writeLog(q[0]);else if(q.length)writeLog(logEntry({act:'batch',col,title,n:q.length,list:q.slice(0,60).map(e=>`${ACTS[e.act][0]} ${colLabel(e.col)}: ${e.title}`)}))}}
-const logWho=e=>e.by&&e.by===curUid()?'انت':e.by===ownerUid()?'صاحب البرنامج':(byId('users',e.by)||{}).name||e.name||'مستخدم';
+const logWho=e=>e.by===ownerUid()||(role().owner&&e.by&&(e.by===curUid()||e.by==='local'))?ownerNm():e.by&&e.by===curUid()?'انت':(byId('users',e.by)||{}).name||e.name||'مستخدم';
 function logText(e){const a=ACTS[e.act]||ACTS.edit;
  if(e.act==='login'||e.act==='logout')return `<b>${esc(logWho(e))}</b> ${a[0]}`;
  if(e.act==='batch')return `<b>${esc(logWho(e))}</b> ${esc(e.title)} <span class="num">(${fmt(e.n)} حركة)</span>`;
@@ -1687,7 +1688,7 @@ function safeMoves(){
  live('receipts').forEach(y=>{if(y.acct)add(y.acct,num(y.amount),{t:'rcpt',r:y,c:'receipts',d:y.date,k:y.ct||y.u||0})});
  live('custody').forEach(c=>{if(c.acct)add(c.acct,c.type==='settle'?num(c.amount):-num(c.amount),{t:c.type==='settle'?'set':'cust',r:c,c:'custody',d:c.date,k:c.ct||c.u||0})});
  live('expenses').forEach(e=>{if(e.fromCust===false&&e.acct)add(e.acct,-num(e.amount),{t:'exp',r:e,c:'expenses',d:e.date,k:e.ct||e.u||0})});
- L.sort((a,b)=>(a.d||'').localeCompare(b.d||'')||a.k-b.k);
+ L.sort((a,b)=>(a.d||'').localeCompare(b.d||'')||(b.a>0)-(a.a>0)||a.k-b.k);
  const B={};let T=0;L.forEach(m=>{B[m.acct]=r2((B[m.acct]||0)+m.a);T=r2(T+m.a);m.bal=B[m.acct];m.tot=T});
  L.forEach((m,i)=>{if(m.t==='tri'&&L[i-1]&&L[i-1].r===m.r)L[i-1].tot=m.tot});
  L.B=B;SC=L;SV=VER;return L}
@@ -1701,8 +1702,8 @@ function smText(m){const r=m.r||{};switch(m.t){
  case'pay':return[`دفعة للمورد ${supName(r.sup)}`,r.notes||''];
  case'sale':return[`فاتورة بيع ${r.no} — ${cliName(r.cust)}`,'المحصّل مع الفاتورة'];
  case'rcpt':return[`تحصيل من ${cliName(r.cust)}`,r.notes||''];
- case'cust':{const n=hName(holderOf(r));return[n==='انت'?'صرف عهدة ليك':`صرف عهدة لـ ${n}`,r.notes||'']}
- case'set':{const n=hName(holderOf(r)),me=n==='انت';return[num(r.amount)>0?(me?'باقي عهدتك رجع الخزنة':`باقي عهدة رجع من ${n}`):(me?'فرق تسوية عهدتك':`فرق تسوية عهدة اتدفع لـ ${n}`),'تسوية عهدة']}
+ case'cust':return[`صرف عهدة لـ ${hName(holderOf(r))}`,r.notes||''];
+ case'set':{const n=hName(holderOf(r));return[num(r.amount)>0?`باقي عهدة رجع من ${n}`:`فرق تسوية عهدة اتدفع لـ ${n}`,'تسوية عهدة']}
  case'exp':return[r.desc||'مصروف',(r.cat||'')+(r.kind==='asset'?' · أصل ثابت':'')];
  default:return['','']}}
 function safeRow(m,all){
@@ -1883,8 +1884,8 @@ function backup(){const o={app:'FAM Tech',v:2,at:new Date().toISOString()};COLS.
 function restore(){const i=document.createElement('input');i.type='file';i.accept='.json,application/json';i.onchange=async()=>{try{const o=JSON.parse(await i.files[0].text());if(o.app!=='FAM Tech'||o.v!==2)throw 0;
  ask('الاسترجاع هيضيف بيانات النسخة على اللي موجود ويحدّث المتكرر منها. تكمل؟','استرجع',()=>{let n=0;logBatch('استرجع نسخة احتياطية','meta',()=>COLS.forEach(c=>c!=='log'&&(o[c]||[]).forEach(r=>{save(c,r,{quiet:1});n++})));render();toast(`اترجع ${n} سجل`)})}catch(e){toast('الملف ده مش نسخة احتياطية من FAM Tech 2')}};i.click()}
 function companySheet(){const st=settings(),c=st.company;
- const o=sheet({title:'بيانات الشركة',body:`<label class="fld"><span>اسم الشركة</span><input name="name" value="${esc(c.name)}"></label><label class="fld"><span>التليفون</span><input name="phone" class="ltr" type="tel" value="${esc(c.phone)}"></label><label class="fld"><span>العنوان</span><input name="address" value="${esc(c.address)}"></label>`,foot:`<button class="btn pri" data-ok>${ic('save')}حفظ</button>`});
- $('[data-ok]',o.el).onclick=()=>{const f=n=>$(`[name=${n}]`,o.el).value.trim();save('meta',{...st,company:{name:f('name')||'FAM Cairo',phone:f('phone'),address:f('address')}});o.close();toast('اتحفظ')}}
+ const o=sheet({title:'بيانات الشركة',body:`<label class="fld"><span>اسم الشركة</span><input name="name" value="${esc(c.name)}"></label><label class="fld"><span>اسم صاحب البرنامج</span><input name="owner" value="${esc(ownerNm())}"></label><label class="fld"><span>التليفون</span><input name="phone" class="ltr" type="tel" value="${esc(c.phone)}"></label><label class="fld"><span>العنوان</span><input name="address" value="${esc(c.address)}"></label>`,foot:`<button class="btn pri" data-ok>${ic('save')}حفظ</button>`});
+ $('[data-ok]',o.el).onclick=()=>{const f=n=>$(`[name=${n}]`,o.el).value.trim();save('meta',{...st,ownerName:f('owner')||ownerNm(),company:{name:f('name')||'FAM Cairo',phone:f('phone'),address:f('address')}});o.close();toast('اتحفظ')}}
 function unitsSheet(){const st=settings();
  const o=sheet({title:'الوحدات',body:`<p class="hint">كل وحدة في سطر.</p><textarea style="height:220px" data-u>${esc(st.units.join('\n'))}</textarea>`,foot:`<button class="btn pri" data-ok>${ic('save')}حفظ</button>`});
  $('[data-ok]',o.el).onclick=()=>{const u=[...new Set($('[data-u]',o.el).value.split('\n').map(s=>s.trim()).filter(Boolean))];if(!u.length)return;save('meta',{...st,units:u});o.close();toast('اتحفظت الوحدات')}}
