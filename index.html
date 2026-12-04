@@ -1201,14 +1201,18 @@ function payForm(sup){
    More: warehouses, stock count, labels, excel, backup, settings
    ========================================================= */
 function whsSheet(){
- const draw=()=>live('warehouses').map(w=>{const n=live('items').filter(i=>i.wh===w.id).length;return `<div class="row"><span class="th">${ic('wh')}</span><span class="m"><b>${esc(w.name)}</b><small>${fmt(n)} صنف</small></span><button class="btn sm" data-ren="${w.id}">تغيير الاسم</button>${n?'':`<button class="btn sm dan ic" style="width:36px" data-rm="${w.id}" aria-label="حذف">${ic('trash')}</button>`}</div>`}).join('');
+ const draw=()=>live('warehouses').map(w=>{const n=live('items').filter(i=>i.wh===w.id).length;return `<div class="row"><span class="th">${ic('wh')}</span><span class="m"><b>${esc(w.name)}</b><small>${fmt(n)} صنف</small></span><button class="btn sm" data-ren="${w.id}">تغيير الاسم</button>${live('warehouses').length>1?`<button class="btn sm dan ic" style="width:36px" data-rm="${w.id}" aria-label="حذف">${ic('trash')}</button>`:''}</div>`}).join('');
  const o=sheet({title:'المخازن',body:`<div class="panel" data-l>${draw()}</div><div class="inrow"><input data-n placeholder="اسم مخزن جديد"><button class="btn pri" data-add>${ic('plus')}إضافة</button></div>`});
  o.refresh=()=>{$('[data-l]',o.el).innerHTML=draw()};
  $('[data-add]',o.el).onclick=()=>{const v=$('[data-n]',o.el).value.trim();if(!v)return;save('warehouses',{id:uid(),name:v});$('[data-n]',o.el).value='';o.refresh()};
  $('[data-l]',o.el).onclick=e=>{const r=e.target.closest('[data-ren]'),m=e.target.closest('[data-rm]');
   if(r){const w=byId('warehouses',r.dataset.ren);const q=sheet({title:'تغيير اسم المخزن',body:`<label class="fld"><span>الاسم الجديد</span><input data-v value="${esc(w.name)}" autofocus></label>`,foot:`<button class="btn pri" data-ok>${ic('save')}حفظ</button>`});
    $('[data-ok]',q.el).onclick=()=>{const n=$('[data-v]',q.el).value.trim();if(!n)return;save('warehouses',{...w,name:n});q.close();o.refresh()}}
-  if(m){const w=byId('warehouses',m.dataset.rm);ask(`تمسح مخزن "${esc(w.name)}"؟`,'امسح',()=>{del('warehouses',w.id);o.refresh()},true)}};
+  if(m){const w=byId('warehouses',m.dataset.rm);const its=live('items').filter(i=>i.wh===w.id);
+   if(!its.length){ask(`تمسح مخزن "${esc(w.name)}"؟`,'امسح',()=>{del('warehouses',w.id);if(UI.wh===w.id)UI.wh='';o.refresh()},true);return}
+   const others=live('warehouses').filter(x=>x.id!==w.id);
+   const q=sheet({title:`مسح مخزن ${esc(w.name)}`,body:`<p style="margin:0 0 12px">المخزن ده فيه <b>${fmt(its.length)} صنف</b>. هننقلهم لمخزن تاني بكمياتهم، وبعدين نمسح المخزن.</p><label class="fld"><span>انقل الأصناف لـ</span><select data-to>${opts(others,others[0].id)}</select></label>`,foot:`<button class="btn dan" data-ok>${ic('trash')}انقل وامسح المخزن</button>`});
+   $('[data-ok]',q.el).onclick=()=>{const to=$('[data-to]',q.el).value;logBatch(`نقل أصناف مخزن ${w.name} لـ ${whName(to)} ومسحه`,'warehouses',()=>{its.forEach(i=>save('items',{...i,wh:to},{quiet:1}));del('warehouses',w.id)});if(UI.wh===w.id)UI.wh='';q.close();o.refresh();render();toast(`اتنقل ${its.length} صنف واتمسح المخزن`)}}};
 }
 function stockCount(){
  const whs=live('warehouses');let wh=UI.wh||whs[0]?.id;const cnt={};
