@@ -103,6 +103,16 @@ button svg{width:20px;height:20px;flex:none}
 @media (min-width:640px){.stats{grid-template-columns:repeat(4,1fr)}.stats.s6{grid-template-columns:repeat(3,1fr)}}@media (min-width:1100px){.stats.s6{grid-template-columns:repeat(6,1fr)}}
 
 /* ---------- surfaces ---------- */
+.whg{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px;margin-bottom:16px}
+.whc{display:flex;flex-direction:column;gap:10px;text-align:start;background:var(--sf);border:1px solid var(--ln);border-radius:var(--r);padding:14px;position:relative;transition:border-color .15s}
+.whc:hover{border-color:var(--ac)}
+.whc .wt{display:flex;align-items:center;gap:10px}.whc .wt b{display:block;font-size:16px}.whc small{color:var(--mu);font-size:12.5px;display:block}
+.whc .wv b{font-size:17px}.whc .wv em{font-style:normal;font-size:12.5px;color:var(--mu);font-weight:400}
+@media (max-width:560px){.whg{grid-template-columns:1fr 1fr;gap:8px}.whc{padding:12px;gap:8px}.whc .wt .th{display:none}.whc .wt b{font-size:15px}.whc .pk i:nth-child(n+4){display:none}.whg .whc>.tag{position:static;align-self:flex-start;order:-1}}
+.whc .pk{display:flex;flex-wrap:wrap;gap:5px}.whc .pk i{font-style:normal;font-size:12.5px;background:var(--sf2);border:1px solid var(--ln);border-radius:20px;padding:1px 9px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.whc .pk i.mo{color:var(--mu)}
+.whc>.tag{position:absolute;top:12px;inset-inline-end:12px}
+.ph0{display:flex;align-items:center;justify-content:space-between;margin:4px 2px 10px}.ph0 h2{font-size:16px;margin:0}
+.crumb{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin:2px 2px 12px;font-size:14.5px}.crumb .lnk{display:inline-flex;align-items:center;gap:5px}.crumb .lnk svg{width:17px;height:17px}.crumb>span{color:var(--mu)}
 .panel{background:var(--sf);border:1px solid var(--ln);border-radius:var(--r);margin-bottom:14px;overflow:hidden}
 .ph{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 14px;border-bottom:1px solid var(--ln)}
 .ph h2{font-size:15.5px;margin:0;font-weight:600}
@@ -626,21 +636,42 @@ function itemRow(it){const q=qtyOf(it.id);return `<button class="row" data-a="vi
 function purRow(p){const t=purTotal(p);return `<button class="row" data-a="viewPur" data-id="${p.id}"><span class="th" style="font-size:13px">${fmt(p.no)}</span><span class="m"><b>${esc(supName(p.sup))}</b><small>${dshow(p.date)} · ${fmt((p.lines||[]).length)} صنف${openItems().byInv[p.id]?' · يستحق '+dshow(invDue(p)):''}</small></span><span class="e"><b>${fmt(t.net)}</b>${invStatus(p)}</span></button>`}
 
 V.items=()=>{
- const whs=live('warehouses');
- const q=norm(UI.q);
- const inWh=UI.wh?whDesc(UI.wh):null;
- let list=live('items').filter(i=>(!inWh||inWh.has(i.wh))&&(!q||norm(i.name+' '+i.code+' '+(i.barcode||'')+' '+(i.notes||'')).includes(q)));
- list.sort((a,b)=>a.name.localeCompare(b.name,'ar'));
- const cnt=w=>{const d=whDesc(w);return live('items').filter(i=>d.has(i.wh)).length};
- const chain=[];{let w=UI.wh&&byId('warehouses',UI.wh),g=0;while(w&&g++<10){chain.unshift(w.id);w=w.parent&&byId('warehouses',w.parent)}}
- const chip=w=>`<button data-a="wh" data-id="${w.id}" aria-pressed="${chain.includes(w.id)}">${esc(w.name)}${whKids(w.id).length?' ›':''} <span class="num">${cnt(w.id)}</span></button>`;
- const roots=whTree().filter(w=>!w.d);
- return band('الأصناف',`${fmt(live('items').length)} صنف في ${fmt(whs.length)} مخازن`)+`<div class="wrap">
- <div class="bar"><label class="search">${ic('search')}<input id="qItems" type="search" placeholder="اسم الصنف أو الكود أو الباركود" value="${esc(UI.q)}" data-in="q" enterkeyhint="search" aria-label="بحث"></label><button class="btn ic" data-a="scanFind" aria-label="مسح باركود">${ic('scan')}</button><button class="btn pri" data-a="newItem">${ic('plus')}<span>صنف</span></button></div>
- <div class="chips"><button data-a="wh" data-id="" aria-pressed="${!UI.wh}">الكل</button>${roots.map(chip).join('')}</div>
- ${chain.map(id=>whKids(id)).filter(k=>k.length).map(k=>`<div class="chips sub">${k.map(chip).join('')}</div>`).join('')}
- <div class="panel">${list.length?list.map(itemRow).join(''):`<div class="empty">${live('items').length?'مفيش صنف بالاسم ده.':'<b>لسه مفيش أصناف</b>اضغط "صنف" عشان تضيف أول صنف.'}</div>`}</div>
- </div>`;
+ const whs=live('warehouses'),all=live('items'),d=D();
+ const q=norm(UI.q),cur=UI.wh&&byId('warehouses',UI.wh)&&!byId('warehouses',UI.wh).del?UI.wh:'';if(!cur)UI.wh='';
+ const hit=i=>!q||norm(i.name+' '+i.code+' '+(i.barcode||'')+' '+(i.notes||'')).includes(q);
+ const byName=(a,b)=>a.name.localeCompare(b.name,'ar');
+ const empty=t=>`<div class="panel"><div class="empty">${t}</div></div>`;
+ const whCard=w=>{const ds=whDesc(w.id),its=all.filter(i=>ds.has(i.wh)),kids=whKids(w.id);
+  const val=its.reduce((s,i)=>s+Math.max(0,d.stock[i.id]||0)*num(i.buy),0),out=its.filter(i=>!isFA(i)&&qClass(i)==='q-out').length;
+  const pk=[...kids.map(k=>'📁 '+k.name),...its.filter(i=>i.wh===w.id).sort(byName).map(i=>i.name)];
+  return `<button class="whc" data-a="wh" data-id="${w.id}"><span class="wt"><span class="th">${ic('wh')}</span><span><b>${esc(w.name)}</b><small>${fmt(its.length)} صنف${kids.length?` · ${fmt(kids.length)} مخزن جواه`:''}</small></span></span>
+  <span class="wv"><small>قيمته بسعر الشراء</small><b>${fmt(val)} <em>ج.م</em></b></span>
+  <span class="pk">${pk.length?pk.slice(0,5).map(x=>`<i>${esc(x)}</i>`).join('')+(pk.length>5?`<i class="mo">+${fmt(pk.length-5)}</i>`:''):'<i class="mo">فاضي</i>'}</span>${out?`<span class="tag er">${fmt(out)} خلص</span>`:''}</button>`};
+ const bar=`<div class="bar"><label class="search">${ic('search')}<input id="qItems" type="search" placeholder="${cur?'دوّر جوه '+esc(byId('warehouses',cur).name):'اسم الصنف أو الكود أو الباركود'}" value="${esc(UI.q)}" data-in="q" enterkeyhint="search" aria-label="بحث"></label><button class="btn ic" data-a="scanFind" aria-label="مسح باركود">${ic('scan')}</button><button class="btn pri" data-a="newItem">${ic('plus')}<span>صنف</span></button></div>`;
+ let body='';
+ if(!cur&&!UI.wall&&!q){
+  const roots=whTree().filter(w=>!w.d),orph=all.filter(i=>!i.wh||!byId('warehouses',i.wh)||byId('warehouses',i.wh).del);
+  body=`<div class="ph0"><h2>المخازن</h2><button class="lnk" data-a="wall">كل الأصناف (${fmt(all.length)})</button></div>
+  ${roots.length?`<div class="whg">${roots.map(whCard).join('')}</div>`:empty('<b>مفيش مخازن</b>ضيف مخزن من المزيد ← المخازن.')}
+  ${orph.length?`<div class="panel"><div class="ph"><h2>أصناف من غير مخزن</h2><span class="tag wn">${fmt(orph.length)}</span></div>${orph.sort(byName).map(itemRow).join('')}</div>`:''}
+  ${!all.length?empty('<b>لسه مفيش أصناف</b>اضغط "صنف" عشان تضيف أول صنف.'):''}`;
+ }else if(!cur){
+  const L=all.filter(hit).sort(byName);
+  body=`<div class="crumb"><button class="lnk" data-a="wh" data-id="">${ic('wh')}كل المخازن</button><span>›</span><b>${q?'نتيجة البحث':'كل الأصناف'}</b></div>
+  <div class="panel">${L.length?L.map(itemRow).join(''):`<div class="empty">${all.length?'مفيش صنف بالاسم ده.':'<b>لسه مفيش أصناف</b>اضغط "صنف" عشان تضيف أول صنف.'}</div>`}</div>`;
+ }else{
+  const w=byId('warehouses',cur),chain=[];{let x=w,g=0;while(x&&g++<10){chain.unshift(x);x=x.parent&&byId('warehouses',x.parent)}}
+  const kids=whKids(cur),ds=whDesc(cur);
+  const crumb=`<div class="crumb"><button class="lnk" data-a="wh" data-id="">${ic('wh')}كل المخازن</button>${chain.map((x,i)=>`<span>›</span>${i===chain.length-1?`<b>${esc(x.name)}</b>`:`<button class="lnk" data-a="wh" data-id="${x.id}">${esc(x.name)}</button>`}`).join('')}</div>`;
+  if(q){const L=all.filter(i=>ds.has(i.wh)&&hit(i)).sort(byName);
+   body=crumb+`<div class="panel">${L.length?L.map(i=>itemRow(i)).join(''):'<div class="empty">مفيش صنف بالاسم ده هنا.</div>'}</div>`}
+  else{const own=all.filter(i=>i.wh===cur).sort(byName),dsi=all.filter(i=>ds.has(i.wh));
+   const val=dsi.reduce((s,i)=>s+Math.max(0,d.stock[i.id]||0)*num(i.buy),0);
+   body=crumb+`${kids.length?`<div class="ph0"><h2>المخازن اللي جوه ${esc(w.name)}</h2></div><div class="whg">${kids.map(whCard).join('')}</div>`:''}
+   <div class="panel"><div class="ph"><h2>${kids.length?'أصناف '+esc(w.name)+' نفسه':'الأصناف'}</h2><span class="hint" style="margin:0">${fmt(own.length)} صنف${kids.length?'':' · '+fmt(val)+' ج.م'}</span></div>${own.length?own.map(itemRow).join(''):`<div class="empty">${kids.length?'كل الأصناف جوه المخازن اللي فوق.':'المخزن ده فاضي.'}<div class="btns" style="justify-content:center;margin-top:12px"><button class="btn pri" data-a="newItem">${ic('plus')}صنف هنا</button></div></div>`}</div>`}
+ }
+ const sub=cur?`${esc(whName(cur))} · ${fmt(all.filter(i=>whDesc(cur).has(i.wh)).length)} صنف`:`${fmt(all.length)} صنف في ${fmt(whs.length)} مخازن`;
+ return band('الأصناف',sub)+`<div class="wrap">${bar}${body}</div>`;
 };
 
 V.pur=()=>{
@@ -2077,7 +2108,7 @@ addEventListener('online',()=>{if(!SY.auth)fbInit();syncChip()});addEventListene
    ========================================================= */
 const A={
  newItem:()=>itemForm(null),viewItem:d=>viewItem(d.id),newPur:()=>purForm(null),viewPur:d=>viewPur(d.id),
- newSup:()=>supForm(null),viewSup:d=>viewSup(d.id),wh:d=>{UI.wh=d.id;render()},
+ newSup:()=>supForm(null),viewSup:d=>viewSup(d.id),wh:d=>{UI.wh=d.id;UI.wall=false;UI.q='';render();scrollTo(0,0)},wall:()=>{UI.wall=true;UI.wh='';render()},
  scanFind:()=>scan(c=>{const h=findByCode(c);if(h)viewItem(h.id);else ask(`الباركود <b class="num">${esc(c)}</b> مش متسجل. تضيفه كصنف جديد؟`,'ضيف صنف',()=>itemForm(null,{preset:{barcode:c}}))}),
  import:importSheet,exportItems,backup,restore,whs:whsSheet,stockCount,labels:labelsSheet,company:companySheet,units:unitsSheet,sync:syncSheet,
  newExp:()=>expForm(null),newAsset:()=>expForm(null,{preset:{kind:'asset'}}),viewExp:d=>viewExp(d.id),newCust:()=>custForm(null),viewCust:d=>custForm(d.id),
