@@ -413,7 +413,7 @@ function D(){
  const purs=live('purchases').sort((a,b)=>(a.date||'').localeCompare(b.date||'')||(a.no-b.no));
  for(const p of purs)for(const l of p.lines||[]){if(!(l.item in stock))continue;stock[l.item]+=num(l.qty);moves[l.item].push({d:p.date,t:'فاتورة شراء '+p.no,q:num(l.qty),pid:p.id,price:num(l.price)});lastBuy[l.item]={price:num(l.price),date:p.date,sup:p.sup}}
  for(const a of live('adjust')){if(!(a.item in stock))continue;stock[a.item]+=num(a.qty);moves[a.item].push({d:a.date,t:'تسوية: '+(a.reason||''),q:num(a.qty)})}
- for(const m of live('mfg')){for(const l of m.lines||[]){if(!(l.item in stock))continue;stock[l.item]-=num(l.qty);moves[l.item].push({d:m.date,t:'خامة في أمر تصنيع '+m.no,q:-num(l.qty)})}
+ for(const m of live('mfg')){if(!mfgOk(m))continue;for(const l of m.lines||[]){if(!(l.item in stock))continue;stock[l.item]-=num(l.qty);moves[l.item].push({d:m.date,t:'خامة في أمر تصنيع '+m.no,q:-num(l.qty)})}
   if(m.product in stock){stock[m.product]+=num(m.qty);moves[m.product].push({d:m.date,t:'أمر تصنيع '+m.no,q:num(m.qty)})}}
  for(const k in moves)moves[k].sort((a,b)=>(a.d||'').localeCompare(b.d||''));
  const supBal={};
@@ -557,6 +557,7 @@ V.home=()=>{
   <div class="panel"><div class="ph"><h2>أصناف خلصت أو قربت</h2><span class="tag ${low.length?'wn':''}">${fmt(low.length)}</span></div>
    ${low.length?low.slice(0,8).map(itemRow).join(''):`<div class="empty">كل الأصناف كميتها كويسة.</div>`}</div>
  </div>
+ ${(()=>{const P=role().owner?live('mfg').filter(m=>mfgSt(m)==='pending'):[];return P.length?`<div class="panel" style="border-color:var(--wn)"><div class="ph"><h2>طلبات تصنيع مستنية موافقتك</h2><span class="tag wn">${fmt(P.length)}</span></div>${P.slice(0,5).map(mfgRow).join('')}</div>`:''})()}
  ${role().owner&&ownerUid()&&(S.log||[]).length?`<div class="panel"><div class="ph"><h2>آخر النشاط</h2><button class="lnk" data-a="openLog">السجل كله</button></div>${logList().slice(0,6).map(logRow).join('')}</div>`:''}
  </div>`;
 };
@@ -900,7 +901,7 @@ service cloud.firestore {
         || (col in ['suppliers', 'payments'] && can('suppliers'))
         || (col == 'custody' && can('custody'))
         || (col == 'expenses' && can('expenses'))
-        || (col == 'mfg' && can('mfg'));
+        || (col == 'mfg' && can('mfg') && request.resource.data.get('status', '') == 'pending' && (resource == null || resource.data.get('status', '') in ['pending', 'rejected']));
     }
     match /fam/v2/log/{doc} {
       allow create: if member() && request.resource.data.by == request.auth.uid;
@@ -979,8 +980,8 @@ const LOG_KEEP=1500;
 const CL={items:'صنف',suppliers:'مورد',purchases:'فاتورة شراء',payments:'دفعة لمورد',adjust:'تسوية مخزن',custody:'عهدة',expenses:'مصروف',users:'مستخدم',warehouses:'مخزن',meta:'الإعدادات',mfg:'أمر تصنيع'};
 const SECT={items:'الأصناف',adjust:'الأصناف',warehouses:'المخازن',suppliers:'الموردين',payments:'الموردين',purchases:'المشتريات',custody:'العهدة',expenses:'العهدة',users:'المستخدمين',meta:'الإعدادات',auth:'الدخول',mfg:'التصنيع'};
 const ACTS={add:['ضاف','add','plus'],edit:['عدّل','edit','edit'],del:['مسح','del','trash'],restore:['رجّع','add','plus'],login:['دخل البرنامج','in','cloud'],logout:['خرج من البرنامج','in','cloud'],batch:['','edit','box']};
-const FL={name:'الاسم',code:'الكود',wh:'المخزن',unit:'الوحدة',buy:'سعر الشراء',sell:'سعر البيع',open:'رصيد أول المدة',min:'حد الطلب',barcode:'الباركود',sup:'المورد',notes:'ملاحظات',img:'الصورة',phone:'التليفون',address:'العنوان',no:'الرقم',date:'التاريخ',ref:'رقم فاتورة المورد',lines:'الأصناف',disc:'الخصم',paid:'المدفوع',amount:'المبلغ',item:'الصنف',qty:'الكمية',reason:'السبب',from:'من',desc:'البيان',cat:'البند',kind:'النوع',status:'الحالة',place:'المكان',serial:'المسلسل',shop:'اتشرى من',fromCust:'من العهدة',h:'العهدة مع',type:'النوع',rec:'اتصرفله',sp:'صرف',rem:'المتبقي',n:'عدد الحركات',username:'اسم الدخول',perms:'الصلاحيات',active:'الحساب شغال',company:'بيانات الشركة',units:'الوحدات',cats:'بنود المصروفات',owner:'صاحب البرنامج',od:'تاريخ الإضافة',product:'المنتج',extra:'مصاريف تشغيل',cost:'التكلفة',ucost:'تكلفة الوحدة',bom:'التركيبة',parent:'مكانه (جوه مخزن)'};
-const LSKIP=['u','dv','ct','id','del','updCost'];
+const FL={name:'الاسم',code:'الكود',wh:'المخزن',unit:'الوحدة',buy:'سعر الشراء',sell:'سعر البيع',open:'رصيد أول المدة',min:'حد الطلب',barcode:'الباركود',sup:'المورد',notes:'ملاحظات',img:'الصورة',phone:'التليفون',address:'العنوان',no:'الرقم',date:'التاريخ',ref:'رقم فاتورة المورد',lines:'الأصناف',disc:'الخصم',paid:'المدفوع',amount:'المبلغ',item:'الصنف',qty:'الكمية',reason:'السبب',from:'من',desc:'البيان',cat:'البند',kind:'النوع',status:'الحالة',place:'المكان',serial:'المسلسل',shop:'اتشرى من',fromCust:'من العهدة',h:'العهدة مع',type:'النوع',rec:'اتصرفله',sp:'صرف',rem:'المتبقي',n:'عدد الحركات',username:'اسم الدخول',perms:'الصلاحيات',active:'الحساب شغال',company:'بيانات الشركة',units:'الوحدات',cats:'بنود المصروفات',owner:'صاحب البرنامج',od:'تاريخ الإضافة',status:'الحالة',rej:'سبب الرفض',appBy:'وافق',appAt:'وقت الموافقة',wantBom:'حفظ التركيبة',by:'طلبه',product:'المنتج',extra:'مصاريف تشغيل',cost:'التكلفة',ucost:'تكلفة الوحدة',bom:'التركيبة',parent:'مكانه (جوه مخزن)'};
+const LSKIP=['u','dv','ct','id','del','updCost','appAt','appBy','wantBom','by'];
 const isMob=/Mobi|Android|iPhone|iPad/i.test(navigator.userAgent);
 let LOGQ=null;
 function recTitle(c,r){if(!r)return'';const it=x=>(byId('items',x)||{}).name||'صنف';
@@ -998,7 +999,7 @@ function fv(c,k,v){
  if(v===undefined||v===null||v==='')return'—';
  if(typeof v==='boolean')return v?'أيوه':'لأ';
  if(k==='wh'||k==='parent')return whName(v)||'—';if(k==='product')return itName(v);if(k==='bom')return v.map(b=>itName(b.item)+' ×'+nf(b.qty)).join('، ')||'—';if(k==='sup')return supName(v)||'—';if(k==='item')return(byId('items',v)||{}).name||'—';
- if(k==='kind')return v==='asset'?'أصل ثابت':'مصروف';if(k==='h')return hName(v);if(k==='type')return v==='settle'?'تسوية':v;
+ if(c==='mfg'&&k==='status')return(MST[v]||[v])[0];if(k==='kind')return v==='asset'?'أصل ثابت':'مصروف';if(k==='h')return hName(v);if(k==='type')return v==='settle'?'تسوية':v;
  if(k==='perms')return PERMS.filter(p=>v[p[0]]).map(p=>p[1]).join('، ')||'مشاهدة بس';
  if(k==='img')return'صورة';if(k==='lines')return purSum({lines:v}).replace(/<[^>]+>/g,'');
  if(k==='cats')return v.map(x=>x.name+(x.asset?' (أصل)':'')).join('، ');
@@ -1096,14 +1097,17 @@ async function exportLog(){const X=await XL();const L=logList();
    التصنيع
    ========================================================= */
 const itName=id=>(byId('items',id)||{}).name||'صنف ممسوح';
+const MST={pending:['مستني موافقتك','wn'],approved:['اتوافق واتنفذ','ok'],rejected:['اترفض','er']};
+const mfgSt=m=>m.status||'approved';const mfgOk=m=>mfgSt(m)==='approved';
+const mfgTag=m=>{const[t,c]=MST[mfgSt(m)]||MST.approved;return `<span class="tag ${c}">${mfgSt(m)==='pending'&&!role().owner?'مستني الموافقة':t}</span>`};
 const mfgCost=m=>(m.lines||[]).reduce((s,l)=>s+num(l.qty)*num(l.cost),0)+num(m.extra);
-function mfgRow(m){const p=byId('items',m.product);const c=mfgCost(m);return `<button class="row" data-a="viewMfg" data-id="${m.id}">${p?thumb(p):`<span class="th">${ic('gear')}</span>`}<span class="m"><b>${esc(itName(m.product))}</b><small>${fmt(m.qty)} ${esc((p||{}).unit||'')} · أمر <span class="num">${m.no}</span> · ${dshow(m.date)} · ${fmt((m.lines||[]).length)} خامة</small></span><span class="e"><b>${fmt(c)}</b><small>الوحدة ${fmt(num(m.qty)?c/num(m.qty):0)}</small></span></button>`}
+function mfgRow(m){const p=byId('items',m.product);const c=mfgCost(m);return `<button class="row" data-a="viewMfg" data-id="${m.id}">${p?thumb(p):`<span class="th">${ic('gear')}</span>`}<span class="m"><b>${esc(itName(m.product))}</b><small>${fmt(m.qty)} ${esc((p||{}).unit||'')} · أمر <span class="num">${m.no}</span> · ${dshow(m.date)} · ${fmt((m.lines||[]).length)} خامة</small></span><span class="e"><b>${fmt(c)}</b>${mfgTag(m)}</span></button>`}
 const bomCost=it=>(it.bom||[]).reduce((s,b)=>s+num(b.qty)*num((byId('items',b.item)||{}).buy),0);
 V.mfg=()=>{
  if(!can('mfg'))return band('التصنيع','')+`<div class="wrap"><div class="panel"><div class="empty"><b>${NOPERM}</b></div></div></div>`;
- const all=live('mfg').sort((a,b)=>(b.date||'').localeCompare(a.date||'')||b.no-a.no),M=today().slice(0,7),mm=all.filter(m=>ym(m.date)===M);
+ const all=live('mfg').sort((a,b)=>(b.date||'').localeCompare(a.date||'')||b.no-a.no),M=today().slice(0,7),mm=all.filter(m=>ym(m.date)===M&&mfgOk(m)),pend=all.filter(m=>mfgSt(m)==='pending');
  const boms=live('items').filter(i=>i.bom&&i.bom.length);
- const st=`<div class="stats"><div><small>أوامر الشهر ده</small><b>${fmt(mm.length)}</b></div><div><small>تكلفة تصنيع الشهر</small><b>${fmt(mm.reduce((s,m)=>s+mfgCost(m),0))}</b></div><div><small>أوامر التصنيع كلها</small><b>${fmt(all.length)}</b></div><div><small>تركيبات محفوظة</small><b>${fmt(boms.length)}</b></div></div>`;
+ const st=`<div class="stats"><div><small>${role().owner?'مستنية موافقتك':'طلبات مستنية الموافقة'}</small><b>${fmt(pend.length)}</b></div><div><small>أوامر اتنفذت الشهر ده</small><b>${fmt(mm.length)}</b></div><div><small>تكلفة تصنيع الشهر</small><b>${fmt(mm.reduce((s,m)=>s+mfgCost(m),0))}</b></div><div><small>تركيبات محفوظة</small><b>${fmt(boms.length)}</b></div></div>`;
  const T=UI.mt,q=norm(UI.mq);
  let body;
  if(T==='bom'){
@@ -1112,7 +1116,8 @@ V.mfg=()=>{
   <div class="btns" style="justify-content:center"><button class="btn" data-a="bomNew">${ic('plus')}تركيبة جديدة</button></div>`;
  }else{
   const L=all.filter(m=>!q||norm(itName(m.product)+' '+m.no+' '+(m.lines||[]).map(l=>itName(l.item)).join(' ')+' '+(m.notes||'')).includes(q));
-  body=`<div class="panel">${L.length?L.map(mfgRow).join(''):`<div class="empty">${all.length?'مفيش أوامر بالاسم ده.':'<b>لسه مفيش أوامر تصنيع</b>أمر التصنيع بيسحب الخامات من المخزن، ويضيف المنتج اللي اتعمل بكميته وتكلفته.'}</div>`}</div>`;
+  const P=L.filter(m=>mfgSt(m)==='pending'),R=L.filter(m=>mfgSt(m)!=='pending');
+  body=`${P.length?`<div class="panel" style="border-color:var(--wn)"><div class="ph"><h2>${role().owner?'طلبات مستنية موافقتك':'طلبات مستنية الموافقة'}</h2><span class="tag wn">${fmt(P.length)}</span></div>${P.map(mfgRow).join('')}</div>`:''}<div class="panel">${R.length?R.map(mfgRow).join(''):`<div class="empty">${all.length?'مفيش أوامر بالاسم ده.':'<b>لسه مفيش أوامر تصنيع</b>أمر التصنيع بيسحب الخامات من المخزن ويضيف المنتج بتكلفته. الطلبات اللي بيعملها اللي شغالين معاك بتستنى موافقتك الأول.'}</div>`}</div>`;
  }
  return band('التصنيع','الخامات بتتسحب من المخزن والمنتج بيدخل بتكلفته',st)+`<div class="wrap">
  <div class="qa q2"><button class="pri" data-a="newMfg">${ic('gear')}أمر تصنيع جديد</button><button data-a="bomNew">${ic('box')}تركيبة منتج</button></div>
@@ -1144,9 +1149,9 @@ function mfgForm(id,{preset={}}={}){
  const M=src?JSON.parse(JSON.stringify(src)):{id:uid(),ct:Date.now(),no:nextNo('mfg'),date:today(),product:'',qty:1,lines:[],extra:'',notes:'',...preset};
  let updCost=src?!!src.updCost:true,saveBom=false,fromBom=false;
  M.lines.forEach(l=>{if(l.uq==null){l.uq=l.qty;l.per=1;l.uu=(byId('items',l.item)||{}).unit||''}});
- const back=it=>src?(src.lines||[]).filter(l=>l.item===it).reduce((s,l)=>s+num(l.qty),0):0;
- const avail=it=>qtyOf(it)+back(it)-(src&&src.product===it?num(src.qty):0);
- const o=sheet({title:src?`تعديل أمر تصنيع ${M.no}`:'أمر تصنيع جديد',wide:true,body:`<div data-b></div>`,foot:`<button class="btn pri" data-ok>${ic('save')}${src?'حفظ':'نفّذ أمر التصنيع'}</button>`});
+ const sOk=src&&mfgOk(src);const back=it=>sOk?(src.lines||[]).filter(l=>l.item===it).reduce((s,l)=>s+num(l.qty),0):0;
+ const avail=it=>qtyOf(it)+back(it)-(sOk&&src.product===it?num(src.qty):0);
+ const o=sheet({title:src?`تعديل أمر تصنيع ${M.no}`:'أمر تصنيع جديد',wide:true,body:`<div data-b></div>`,foot:`<button class="btn pri" data-ok>${ic('save')}${role().owner?(src?'حفظ':'نفّذ أمر التصنيع'):'ابعت طلب التصنيع للموافقة'}</button>`});
  const fromB=()=>{const p=byId('items',M.product);if(!p||!p.bom)return;M.lines=p.bom.filter(b=>byId('items',b.item)).map(b=>{const it=byId('items',b.item),q=r4(num(b.qty)*num(M.qty));return{item:b.item,qty:q,uq:q,per:1,uu:it.unit||'',cost:num(it.buy)}});fromBom=true};
  const sum=()=>{const mc=M.lines.reduce((s,l)=>s+num(l.qty)*num(l.cost),0),tot=mc+num(M.extra),u=num(M.qty)?tot/num(M.qty):0;
   $('[data-sum]',o.el).innerHTML=`<div><small>تكلفة الخامات</small><b>${money(mc)}</b></div><div><small>مصاريف تشغيل</small><b>${money(num(M.extra))}</b></div><div><small>إجمالي التكلفة</small><b>${money(tot)}</b></div><div><small>تكلفة الوحدة من المنتج</small><b class="q-in">${money(u)}</b></div>`;
@@ -1186,28 +1191,46 @@ function mfgForm(id,{preset={}}={}){
   const qn=num(M.qty);if(qn<=0){toast('اكتب الكمية المنتجة');return}
   M.lines=M.lines.filter(l=>num(l.qty)>0);if(!M.lines.length){toast('ضيف خامة واحدة على الأقل');draw();return}
   const short=M.lines.filter(l=>num(l.qty)>avail(l.item));
-  const go2=()=>{const tot=mfgCost(M);Object.assign(M,{qty:qn,extra:num(M.extra),cost:r2(tot),ucost:r2(tot/qn),updCost,lines:M.lines.map(l=>({item:l.item,qty:r4(l.qty),cost:num(l.cost),uq:num(l.uq),uu:l.uu||'',per:num(l.per)||1}))});
+  const own=role().owner;
+  const go2=()=>{const tot=mfgCost(M);Object.assign(M,{qty:qn,extra:num(M.extra),cost:r2(tot),ucost:r2(tot/qn),updCost,wantBom:saveBom,status:own?(src&&src.status==='rejected'?'approved':(src?mfgSt(src):'approved')):'pending',by:M.by||curUid(),lines:M.lines.map(l=>({item:l.item,qty:r4(l.qty),cost:num(l.cost),uq:num(l.uq),uu:l.uu||'',per:num(l.per)||1}))});
+   if(own&&M.status==='approved'&&!M.appAt)Object.assign(M,{appBy:curUid(),appAt:Date.now()});
+   if(!own){delete M.rej;save('mfg',M);o.close();toast(`اتبعت طلب التصنيع ${M.no} لصاحب البرنامج. الخامات هتتسحب بعد الموافقة.`);viewMfg(M.id);return}
    logBatch(`أمر تصنيع ${M.no}: ${nf(qn)} ${itName(M.product)}`,'mfg',()=>{
     save('mfg',M,{quiet:1});
     const p=byId('items',M.product);
-    if(p&&canWrite('items')&&(updCost||saveBom)){const up={...p};if(updCost&&M.ucost>0)up.buy=M.ucost;if(saveBom)up.bom=M.lines.map(l=>({item:l.item,qty:Math.round(l.qty/qn*1e4)/1e4}));save('items',up,{quiet:1})}});
+    if(M.status==='approved'&&p&&canWrite('items')&&(updCost||saveBom)){const up={...p};if(updCost&&M.ucost>0)up.buy=M.ucost;if(saveBom)up.bom=M.lines.map(l=>({item:l.item,qty:Math.round(l.qty/qn*1e4)/1e4}));save('items',up,{quiet:1})}});
    o.close();render();toast(src?'اتحفظ أمر التصنيع':`اتنفذ أمر ${M.no}: دخل ${nf(qn)} ${itName(M.product)} واتسحبت الخامات`);if(!src)viewMfg(M.id)};
-  if(short.length)ask(`الخامات دي مش كفاية في المخزن:<br>${short.map(l=>`• ${esc(itName(l.item))}: محتاج ${nf(l.qty)} والمتاح ${nf(avail(l.item))}`).join('<br>')}<br><br>تكمل برضه؟ الكمية هتبقى بالسالب لحد ما تشتري.`,'كمّل',go2);else go2();
+  if(short.length&&own)ask(`الخامات دي مش كفاية في المخزن:<br>${short.map(l=>`• ${esc(itName(l.item))}: محتاج ${nf(l.qty)} والمتاح ${nf(avail(l.item))}`).join('<br>')}<br><br>تكمل برضه؟ الكمية هتبقى بالسالب لحد ما تشتري.`,'كمّل',go2);else go2();
  };
 }
 function viewMfg(id){const m=byId('mfg',id);if(!m)return;const p=byId('items',m.product);const mc=(m.lines||[]).reduce((s,l)=>s+num(l.qty)*num(l.cost),0),tot=mc+num(m.extra);
  const o=sheet({title:`أمر تصنيع ${m.no}`,wide:true,body:`
- <div class="hero" style="align-items:center">${p?thumb(p):`<span class="th">${ic('gear')}</span>`}<div style="flex:1"><b style="font-size:18px">${esc(itName(m.product))}</b><div class="hint" style="margin:2px 0 0">الكمية ${fmt(m.qty)} ${esc((p||{}).unit||'')} · ${dshow(m.date)}${p?' · دخل '+esc(whName(p.wh)):''}</div></div></div>
+ <div class="hero" style="align-items:center">${p?thumb(p):`<span class="th">${ic('gear')}</span>`}<div style="flex:1"><b style="font-size:18px">${esc(itName(m.product))}</b><div class="hint" style="margin:2px 0 0">الكمية ${fmt(m.qty)} ${esc((p||{}).unit||'')} · ${dshow(m.date)}${p?' · '+(mfgOk(m)?'دخل ':'هيدخل ')+esc(whName(p.wh)):''}</div></div>${mfgTag(m)}</div>
+ ${mfgSt(m)!=='approved'||m.by&&m.by!==ownerUid()?`<div class="kv"><div><small>طلبه</small><b>${esc(m.by?logWho({by:m.by}):'—')}</b></div><div><small>${mfgSt(m)==='rejected'?'سبب الرفض':mfgOk(m)?'وافق عليه':'الحالة'}</small><b style="font-size:15px">${mfgSt(m)==='rejected'?esc(m.rej||'—'):mfgOk(m)?esc(m.appBy?logWho({by:m.appBy}):'—')+(m.appAt?' · '+dshow(dkey(m.appAt)):''):'لسه مستني الموافقة — الخامات متسحبتش'}</b></div></div>`:''}
  <div class="kv"><div><small>تكلفة الخامات</small><b>${money(mc)}</b></div><div><small>مصاريف تشغيل</small><b>${money(m.extra)}</b></div><div><small>إجمالي التكلفة</small><b>${money(tot)}</b></div><div><small>تكلفة الوحدة</small><b class="q-in">${money(num(m.qty)?tot/num(m.qty):0)}</b></div></div>
- <div class="panel"><div class="ph"><h2>الخامات اللي اتسحبت</h2></div><table class="t"><thead><tr><th>الخامة</th><th class="n">الكمية</th><th class="n">تكلفة الوحدة</th><th class="n">الإجمالي</th></tr></thead><tbody>${(m.lines||[]).map(l=>`<tr><td>${esc(itName(l.item))}</td><td class="n">${num(l.per||1)!==1?`${fmt(l.uq)} <small>${esc(l.uu)}</small><br><small>= ${fmt(l.qty)} ${esc((byId('items',l.item)||{}).unit||'')}</small>`:`${fmt(l.qty)} <small>${esc((byId('items',l.item)||{}).unit||'')}</small>`}</td><td class="n">${fmt(l.cost)}</td><td class="n">${fmt(num(l.qty)*num(l.cost))}</td></tr>`).join('')}</tbody></table></div>
+ <div class="panel"><div class="ph"><h2>${mfgOk(m)?'الخامات اللي اتسحبت':'الخامات اللي هتتسحب'}</h2></div><table class="t"><thead><tr><th>الخامة</th><th class="n">الكمية</th><th class="n">تكلفة الوحدة</th><th class="n">الإجمالي</th></tr></thead><tbody>${(m.lines||[]).map(l=>`<tr><td>${esc(itName(l.item))}</td><td class="n">${num(l.per||1)!==1?`${fmt(l.uq)} <small>${esc(l.uu)}</small><br><small>= ${fmt(l.qty)} ${esc((byId('items',l.item)||{}).unit||'')}</small>`:`${fmt(l.qty)} <small>${esc((byId('items',l.item)||{}).unit||'')}</small>`}</td><td class="n">${fmt(l.cost)}</td><td class="n">${fmt(num(l.qty)*num(l.cost))}</td></tr>`).join('')}</tbody></table></div>
  ${m.notes?`<p>${esc(m.notes)}</p>`:''}`,
- foot:`${can('mfg')?`<button class="btn dan ic" data-del aria-label="حذف">${ic('trash')}</button><button class="btn" data-pr>${ic('print')}طباعة</button><button class="btn" data-dup>${ic('plus')}كرره</button><button class="btn pri" data-ed>${ic('edit')}تعديل</button>`:`<button class="btn" data-pr>${ic('print')}طباعة</button>`}`});
+ foot:(()=>{const own=role().owner,st=mfgSt(m),ed=can('mfg')&&(own||st!=='approved');
+  if(own&&st==='pending')return `<button class="btn dan" data-rj>${ic('x')}ارفض</button><button class="btn" data-ed>${ic('edit')}عدّل</button><button class="btn pri" data-ap>${ic('done')}وافق</button>`;
+  return `${ed?`<button class="btn dan ic" data-del aria-label="حذف">${ic('trash')}</button>`:''}<button class="btn" data-pr>${ic('print')}طباعة</button>${can('mfg')?`<button class="btn" data-dup>${ic('plus')}كرّر</button>`:''}${ed?`<button class="btn pri" data-ed>${ic('edit')}${st==='rejected'&&!own?'عدّل وابعت':'عدّل'}</button>`:''}`})()});
+ $('[data-ap]',o.el)?.addEventListener('click',()=>approveMfg(id,o));
+ $('[data-rj]',o.el)?.addEventListener('click',()=>rejectMfg(id,o));
  o.refresh=()=>{o.close();const x=byId('mfg',id);if(x&&!x.del)viewMfg(id)};
- $('[data-pr]',o.el).onclick=()=>printMfg(id);
+ $('[data-pr]',o.el)?.addEventListener('click',()=>printMfg(id));
  $('[data-ed]',o.el)?.addEventListener('click',()=>{o.close();mfgForm(id)});
  $('[data-dup]',o.el)?.addEventListener('click',()=>{o.close();mfgForm(null,{preset:{product:m.product,qty:m.qty,extra:m.extra,lines:(m.lines||[]).map(l=>({...l,cost:num((byId('items',l.item)||{}).buy)||l.cost}))}})});
- $('[data-del]',o.el)?.addEventListener('click',()=>ask(`تمسح أمر التصنيع ${m.no}؟ الخامات هترجع للمخزن والمنتج هيتخصم.`,'امسح',()=>{o.close();del('mfg',id);toast('اتمسح')},true));
+ $('[data-del]',o.el)?.addEventListener('click',()=>ask(mfgOk(m)?`تمسح أمر التصنيع ${m.no}؟ الخامات هترجع للمخزن والمنتج هيتخصم.`:`تمسح طلب التصنيع ${m.no}؟`,'امسح',()=>{o.close();del('mfg',id);toast('اتمسح')},true));
 }
+function approveMfg(id,o){const m=byId('mfg',id);if(!m)return;
+ const short=(m.lines||[]).filter(l=>num(l.qty)>qtyOf(l.item));
+ const go2=()=>{logBatch(`وافق على أمر تصنيع ${m.no}: ${nf(m.qty)} ${itName(m.product)}`,'mfg',()=>{
+   save('mfg',{...m,status:'approved',appBy:curUid(),appAt:Date.now()},{quiet:1});
+   const p=byId('items',m.product);if(p&&(m.updCost||m.wantBom)){const up={...p};if(m.updCost&&num(m.ucost)>0)up.buy=num(m.ucost);if(m.wantBom)up.bom=(m.lines||[]).map(l=>({item:l.item,qty:Math.round(num(l.qty)/num(m.qty)*1e4)/1e4}));save('items',up,{quiet:1})}});
+  o&&o.close();render();toast(`اتوافق على أمر ${m.no}: الخامات اتسحبت ودخل ${nf(m.qty)} ${itName(m.product)}`);viewMfg(id)};
+ ask(`توافق على أمر التصنيع ${m.no}؟<br>هيتسحب ${fmt((m.lines||[]).length)} خامة من المخزن ويدخل ${nf(m.qty)} ${esc(itName(m.product))}.${short.length?`<br><br><b>تنبيه:</b> الخامات دي مش كفاية:<br>${short.map(l=>`• ${esc(itName(l.item))}: محتاج ${nf(l.qty)} والمتاح ${nf(qtyOf(l.item))}`).join('<br>')}`:''}`,'وافق',go2)}
+function rejectMfg(id,o){const m=byId('mfg',id);if(!m)return;
+ const q=sheet({title:`رفض طلب التصنيع ${m.no}`,body:`<label class="fld"><span>سبب الرفض</span><textarea data-r autofocus placeholder="مثلاً: الخامات مش كفاية، الكمية كبيرة…"></textarea></label>`,foot:`<button class="btn dan" data-ok>${ic('x')}ارفض الطلب</button>`});
+ $('[data-ok]',q.el).onclick=()=>{save('mfg',{...m,status:'rejected',rej:$('[data-r]',q.el).value.trim(),appBy:curUid(),appAt:Date.now()});q.close();o&&o.close();toast('اترفض الطلب');viewMfg(id)}}
 function printMfg(id){const m=byId('mfg',id);if(!m)return;const mc=(m.lines||[]).reduce((s,l)=>s+num(l.qty)*num(l.cost),0),tot=mc+num(m.extra);
  printHTML(`<div class="doc">${docHead('أمر تصنيع',`رقم ${m.no} — ${dshow(m.date)}`)}<p style="font-size:15px"><b>المنتج:</b> ${esc(itName(m.product))} &nbsp; <b>الكمية:</b> ${plain(m.qty)}</p><table><thead><tr><th>#</th><th>الخامة</th><th class="r">الكمية</th><th class="r">تكلفة الوحدة</th><th class="r">الإجمالي</th></tr></thead><tbody>${(m.lines||[]).map((l,i)=>`<tr><td>${i+1}</td><td>${esc(itName(l.item))}</td><td class="r">${num(l.per||1)!==1?plain(l.uq)+' '+esc(l.uu)+' (= '+plain(l.qty)+' '+esc((byId('items',l.item)||{}).unit||'')+')':plain(l.qty)+' '+esc((byId('items',l.item)||{}).unit||'')}</td><td class="r">${plain(l.cost)}</td><td class="r">${plain(num(l.qty)*num(l.cost))}</td></tr>`).join('')}</tbody></table><table class="sum"><tr><td>تكلفة الخامات</td><td class="r">${plain(mc)}</td></tr><tr><td>مصاريف تشغيل</td><td class="r">${plain(m.extra)}</td></tr><tr><td>إجمالي التكلفة</td><td class="r">${plain(tot)} ج.م</td></tr><tr><td>تكلفة الوحدة</td><td class="r">${plain(num(m.qty)?tot/num(m.qty):0)} ج.م</td></tr></table>${m.notes?`<p>${esc(m.notes)}</p>`:''}<div style="display:flex;justify-content:space-between;margin-top:16mm"><span>أمين المخزن: ..................</span><span>مسؤول التصنيع: ..................</span><span>اعتماد: ..................</span></div></div>`)}
 function bomEdit(id){
