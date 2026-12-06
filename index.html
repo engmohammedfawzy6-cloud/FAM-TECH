@@ -789,8 +789,7 @@ V.home=()=>{
   can('sales')||R0.owner?cell('مبيعات الشهر',ms.sales,'',`${fmt(ms.ns)} فاتورة`):'',
   can('purchases')||R0.owner?cell('مشتريات الشهر',ms.purch,'',`${fmt(ms.np)} فاتورة`):'',
   can('safe')?cell('الكاش',C.cash,'openSafe',C.parts.length>1?C.parts.map(x=>esc(x[0])+' '+nf(x[1])).join(' · '):''):'',
-  can('safe')?cell('فودافون كاش',acctBal('vf'),'openSafe'):'',
-  can('safe')?cell('انستاباي',acctBal('ip'),'openSafe'):''].filter(Boolean);
+  ...['vf','ip'].map(k=>{if(!can('safe'))return'';const S=kindSplit(k);return cell(k==='vf'?'فودافون كاش':'انستاباي',S.tot,'openSafe',S.parts.length>1?S.parts.map(x=>esc(x[0])+' '+nf(x[1])).join(' · '):'')})].filter(Boolean);
  const st=`<select class="bsel" data-in="hm" aria-label="الشهر">${months.map(m=>`<option value="${m}" ${m===M?'selected':''}>${mName(m)}</option>`).join('')}</select><div class="stats s6">${cells.join('')}</div>`;
  const tot=`<div class="panel"><div class="accs"><div class="cell"><small>ليك عند العملاء</small><b>${fmt(owed)}</b></div><div class="cell"><small>عليك للموردين</small><b>${fmt(owe)}</b></div><div class="cell"><small>المخزون بسعر الشراء</small><b>${fmt(cost)}</b></div><div class="cell"><small>المخزون بسعر البيع</small><b>${fmt(sell)}</b></div></div></div>`;
  return band(settings().company.name||'FAM Cairo','المبيعات والمشتريات والمخزون',st)+`<div class="wrap">
@@ -2016,14 +2015,22 @@ function loanWho(w){
 /* =========================================================
    الخزنة: كاش + فودافون كاش + انستاباي
    ========================================================= */
-const DEF_ACCTS=[{id:'cash',name:'كاش',h:'owner'},{id:'vf',name:'فودافون كاش'},{id:'ip',name:'انستاباي'}];
-const defAccts=()=>[DEF_ACCTS[0],...live('users').filter(u=>u.active!==false).map(u=>({id:'cash_'+u.id,name:'كاش',h:u.id})),DEF_ACCTS[1],DEF_ACCTS[2]];
-const allAccts=()=>{const s=settings().accts;return s?s.map(a=>a.id==='cash'&&!('h' in a)?{...a,h:'owner'}:a):defAccts()};
+const DEF_ACCTS=[{id:'cash',name:'كاش',h:'owner'},{id:'vf',name:'فودافون كاش',h:'owner'},{id:'ip',name:'انستاباي',h:'owner'}];
+const PERSON_KINDS=['vf','ip'];
+const actUsers=()=>live('users').filter(u=>u.active!==false);
+const defAccts=()=>DEF_ACCTS.flatMap(d=>[d,...actUsers().map(u=>({id:d.id+'_'+u.id,name:d.name,h:u.id}))]);
+const acctKind=a=>{const id=String(a&&a.id||a||'');return id==='cash'||id.startsWith('cash_')?'cash':id==='vf'||id.startsWith('vf_')?'vf':id==='ip'||id.startsWith('ip_')?'ip':''};
+const allAccts=()=>{const s=settings().accts;if(!s)return defAccts();
+ const L=s.map(a=>['cash','vf','ip'].includes(a.id)&&!('h' in a)?{...a,h:'owner'}:a);
+ PERSON_KINDS.forEach(k=>{const base=DEF_ACCTS.find(d=>d.id===k);if(!L.some(a=>a.id===k))return;
+  actUsers().forEach(u=>{const id=k+'_'+u.id;if(L.some(a=>a.id===id))return;let i=-1;L.forEach((a,j)=>{if(acctKind(a)===k)i=j});L.splice(i+1,0,{id,name:base.name,h:u.id})})});
+ return L};
+function kindSplit(k){const A=accts().filter(a=>k==='cash'?(acctKind(a)==='cash'||norm(a.name)==='كاش'):acctKind(a)===k);return{tot:A.reduce((s,a)=>s+acctBal(a.id),0),parts:A.map(a=>[a.h?hName(a.h):a.name,acctBal(a.id)])}}
 const accts=()=>allAccts().filter(a=>!a.del);
 const acctLabel=a=>a?(a.h?`${a.name} ${hName(a.h)}`:a.name):'';
 const acctName=id=>acctLabel(allAccts().find(a=>a.id===id));
 const ACLR={cash:'#2E9D5B',vf:'#E60000',ip:'#5B2D90'};
-const acctClr=id=>ACLR[id]||(String(id).startsWith('cash')?'#2E9D5B':'#F28C28');
+const acctClr=id=>ACLR[id]||ACLR[acctKind(id)]||'#F28C28';
 const lastAcct=()=>{const v=lsGet('fam2_acct');return accts().some(a=>a.id===v)?v:(accts().find(a=>a.h===myHolder())||accts()[0]||{}).id||''};
 function acctOpts(sel,none){return (none!=null?`<option value="" ${!sel?'selected':''}>${none}</option>`:'')+accts().map(a=>`<option value="${esc(a.id)}" ${a.id===sel?'selected':''}>${esc(acctLabel(a))}</option>`).join('')+(sel&&!accts().some(a=>a.id===sel)&&acctName(sel)?`<option value="${esc(sel)}" selected>${esc(acctName(sel))}</option>`:'')}
 const STYPE={in:'فلوس داخلة',out:'فلوس خارجة',tr:'تحويل'};
@@ -2153,11 +2160,11 @@ function safeForm(id,{type='in',acct}={}){
 function acctsSheet(){
  const L=JSON.parse(JSON.stringify(allAccts()));
  const used=id=>safeMoves().some(m=>m.acct===id&&m.t!=='open');
- const o=sheet({title:'حسابات الخزنة',body:`<p class="hint" style="margin:0 0 12px">الكاش بيتقسم حسب هو مع مين، فكل واحد ليه حساب كاش لوحده. اكتب الرصيد اللي كان في كل حساب يوم ما بدأت تستخدم الخزنة. بعد كده كل حركة بتزوّد أو بتنقّص لوحدها.</p><div data-l></div><button type="button" class="addl" data-add>${ic('plus')}حساب تاني (كاش مع حد، بنك، محفظة…)</button>`,foot:`<button class="btn pri" data-ok>${ic('save')}حفظ</button>`});
+ const o=sheet({title:'حسابات الخزنة',body:`<p class="hint" style="margin:0 0 12px">الكاش وفودافون كاش وانستاباي بيتقسموا حسب هم مع مين، فكل واحد ليه حساب لوحده من كل نوع. اكتب الرصيد اللي كان في كل حساب يوم ما بدأت تستخدم الخزنة. بعد كده كل حركة بتزوّد أو بتنقّص لوحدها.</p><div data-l></div><button type="button" class="addl" data-add>${ic('plus')}حساب تاني (كاش مع حد، بنك، محفظة…)</button>`,foot:`<button class="btn pri" data-ok>${ic('save')}حفظ</button>`});
  const draw=()=>{$('[data-l]',o.el).innerHTML=L.map((a,i)=>a.del?'':`<div class="line" data-i="${i}"><div class="lt"><i class="ad" style="--c:${acctClr(a.id)}"></i><b>${esc(acctLabel(a))||'حساب جديد'}</b>${used(a.id)?'':`<button type="button" data-rm aria-label="شيل">${ic('x')}</button>`}</div><div class="g3"><label><span>الاسم</span><input data-k="name" value="${esc(a.name)}"></label><label><span>الفلوس مع</span><select data-k="h"><option value="">حساب عام</option>${holders().filter(x=>!x.id.startsWith('n:')).map(x=>`<option value="${esc(x.id)}" ${x.id===a.h?'selected':''}>${esc(x.name)}</option>`).join('')}</select></label><label><span>رصيد البداية</span><input data-k="open" type="number" inputmode="decimal" step="any" value="${esc(a.open||'')}" placeholder="0"></label></div></div>`).join('')};
  draw();
  $('[data-l]',o.el).oninput=e=>{const k=e.target.dataset.k;if(!k)return;const a=L[+e.target.closest('.line').dataset.i];a[k]=k==='open'?num(e.target.value):e.target.value;if(k==='name'||k==='h')$('.lt b',e.target.closest('.line')).textContent=acctLabel(a)||'حساب جديد'};
- $('[data-l]',o.el).onclick=e=>{if(e.target.closest('[data-rm]')){const i=+e.target.closest('.line').dataset.i;if(used(L[i].id))L[i].del=1;else L.splice(i,1);draw()}};
+ $('[data-l]',o.el).onclick=e=>{if(e.target.closest('[data-rm]')){const i=+e.target.closest('.line').dataset.i;if(used(L[i].id)||/^(vf|ip)_/.test(L[i].id))L[i].del=1;else L.splice(i,1);draw()}};
  $('[data-add]',o.el).onclick=()=>{L.push({id:'a'+uid(),name:'كاش',h:'',open:0});draw();const ins=$$('[data-k=name]',o.el);ins[ins.length-1].focus()};
  $('[data-ok]',o.el).onclick=()=>{const out=L.map(a=>({...a,name:String(a.name||'').trim()}));if(out.some(a=>!a.del&&!a.name)){toast('اكتب اسم كل حساب');return}
   if(!out.some(a=>!a.del)){toast('لازم يفضل حساب واحد على الأقل');return}
