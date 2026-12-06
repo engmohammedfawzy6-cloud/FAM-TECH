@@ -652,7 +652,7 @@ V.home=()=>{
   <button data-a="scanFind">${ic('scan')}مسح باركود</button>
  </div>
  ${!items.length?`<div class="panel"><div class="empty"><b>المخزن لسه فاضي</b>ابدأ بإضافة الأصناف واحد واحد، أو نزّل ملف Excel جاهز واملاه بالبضاعة وارفعه مرة واحدة.<div class="btns" style="justify-content:center;margin-top:12px"><button class="btn pri" data-a="newItem">${ic('plus')}أول صنف</button><button class="btn" data-a="import">${ic('xls')}من Excel</button></div></div></div>`:''}
- <button class="gbtn" data-go="charts"><span class="th lg">${ic('chart')}</span><span class="m"><b>الرسومات</b><small>الفلوس الداخلة والخارجة، المبيعات والمشتريات، المكسب، المصروفات، المخزون — كله برسومات</small></span>${ic('back')}</button>
+ <button class="gbtn" data-go="charts"><span class="th lg">${ic('chart')}</span><span class="m"><b>الرسومات</b><small>الفلوس الداخلة والخارجة، المبيعات والمشتريات${role().owner?'، المكسب':''}، المصروفات، المخزون — كله برسومات</small></span>${ic('back')}</button>
  ${homeAlerts()}
  ${(()=>{const X=insights(),pc=live('cheques').filter(c=>c.status==='pending'&&dayDiff(c.due,today())<=alertDays());return (X.n?`<button class="insb" data-go="ins"><span class="th lg">${ic('alert')}</span><span class="m"><b>التنبيهات الذكية</b><small>${[X.low.length&&X.low.length+' صنف تحت حد الطلب',X.exp.length&&X.exp.length+' صلاحية قربت',X.late.length&&X.late.length+' فاتورة متأخرة',X.loss.length&&X.loss.length+' سعر خسران',(X.dupI.length+X.dupC.length+X.dupS.length)&&'بيانات مكررة'].filter(Boolean).join(' · ')}</small></span><i class="bdg">${fmt(X.n)}</i></button>`:'')+(can('safe')&&pc.length?`<div class="panel" style="border-color:var(--wn)"><div class="ph"><h2>شيكات مستحقة قريب</h2><button class="lnk" data-go="chq">الشيكات</button></div>${pc.slice(0,5).map(chqRow).join('')}</div>`:'')})()}
  ${tot}
@@ -766,7 +766,7 @@ V.more=()=>{
   ${can('items')?row('trList','swap','التحويل بين المخازن','انقل كمية من صنف لمخزن تاني'):''}
   ${row('labels','tag','طباعة ملصقات باركود','لأصناف تختارها')}
  </div>
- <div class="panel"><div class="ph"><h2>الرسومات والتقارير</h2></div>${row('openCharts','chart','الرسومات','كل أرقام السيستم برسومات: فلوس، مبيعات، مكسب، مصروفات، مخزون')}${role().owner?row('profitSheet','cash','مكسب الشهر','بالتفصيل فاتورة فاتورة'):''}</div>
+ <div class="panel"><div class="ph"><h2>الرسومات والتقارير</h2></div>${row('openCharts','chart','الرسومات','كل أرقام السيستم برسومات: فلوس، مبيعات'+(role().owner?'، مكسب':'')+'، مصروفات، مخزون')}${role().owner?row('profitSheet','cash','مكسب الشهر','بالتفصيل فاتورة فاتورة'):''}</div>
  <div class="panel"><div class="ph"><h2>البيع والشراء</h2></div>
   ${can('sales')?row('openPos','cart','نقطة البيع','بيع سريع بالصورة والباركود، والورديات'):''}
   ${can('sales')||can('purchases')?row('openRet','swap','المرتجعات','مرتجعات البيع من العملاء والشراء للموردين'):''}
@@ -1464,7 +1464,7 @@ function itemForm(id,{preset={},onSaved}={}){
   $('[data-ok]',q.el).onclick=()=>{const v=$('[data-v]',q.el).value.trim();if(!v){toast('اكتب اسم الوحدة');return}
    if(![...sel.options].some(o=>o.value===v)){const op=document.createElement('option');op.value=v;op.textContent=v;sel.insertBefore(op,sel.querySelector('[value=__new]'))}
    sel.value=v;pu=v;if(role().owner&&!settings().units.includes(v))save('meta',{...settings(),units:[...settings().units,v]},{quiet:1});q.close()}})}
- const prof=()=>{const b=num(f('buy').value),s=num(f('sell').value),h=$('[data-profit]',o.el);if(b&&s){const p=s-b;h.className='hint '+(p<0?'er':'ok');h.innerHTML=`ربح القطعة ${fmt(p)} ج.م (${fmt(b?p/b*100:0)}٪)`}else h.textContent=''};
+ const prof=()=>{const b=num(f('buy').value),s=num(f('sell').value),h=$('[data-profit]',o.el);if(b&&s&&role().owner){const p=s-b;h.className='hint '+(p<0?'er':'ok');h.innerHTML=`ربح القطعة ${fmt(p)} ج.م (${fmt(b?p/b*100:0)}٪)`}else h.textContent=''};
  const bcChk=()=>{const v=f('barcode').value.trim(),h=$('[data-bc]',o.el);const d=v&&live('items').find(x=>x.barcode===v&&x.id!==it.id);h.className='hint'+(d?' er':'');h.textContent=d?`الباركود ده متسجل على "${d.name}"`:''};
  f('buy').oninput=prof;f('sell').oninput=prof;prof();f('barcode').oninput=bcChk;
  f('barcode').onkeydown=e=>{if(e.key==='Enter')e.preventDefault()};
@@ -1496,7 +1496,7 @@ function viewItem(id){
  <div class="hero">${it.img?`<span class="th" data-zoom><img src="${it.img}" alt=""></span>`:thumb(it)}<div><h4>${esc(it.name)}</h4><p>${esc(whName(it.wh))} · كود <span class="num">${it.code}</span></p></div></div>
  <div class="kv"><div><small>الكمية في المخزن</small><b class="big ${qClass(it)}">${fmt(q)}</b> <small style="display:inline">${esc(it.unit||'')}</small></div><div><small>قيمتها بسعر الشراء</small><b>${money(Math.max(0,q)*num(it.buy))}</b></div>
  <div><small>سعر الشراء</small><b>${money(it.buy)}</b></div><div><small>سعر البيع</small><b>${money(it.sell)}</b>${num(it.whole)?`<small style="display:block">جملة ${fmt(it.whole)}</small>`:''}</div>
- <div><small>ربح القطعة</small><b>${money(num(it.sell)-num(it.buy))}</b></div><div><small>آخر شراء</small><b style="font-size:14px">${lb?`${fmt(lb.price)} ج.م · ${dshow(lb.date)}`:'—'}</b></div></div>
+ ${role().owner?`<div><small>ربح القطعة</small><b>${money(num(it.sell)-num(it.buy))}</b></div>`:''}<div><small>آخر شراء</small><b style="font-size:14px">${lb?`${fmt(lb.price)} ج.م · ${dshow(lb.date)}`:'—'}</b></div></div>
  ${it.barcode?`<div class="barcode">${barcodeSVG(it.barcode)}<div>${esc(it.barcode)}</div></div>`:''}
  ${it.notes?`<p style="margin:0 0 14px;white-space:pre-wrap">${esc(it.notes)}</p>`:''}
  ${lotsPanel(id)}
@@ -2452,7 +2452,7 @@ function insights(){
  const chq=live('cheques').filter(c=>c.status==='pending'&&dayDiff(c.due,today())<=alertDays()).sort((a,b)=>(a.due||'').localeCompare(b.due||''));
  const grp=(L,key)=>{const m={};L.forEach(x=>{const k=key(x);if(k)(m[k]=m[k]||[]).push(x)});return Object.values(m).filter(g=>g.length>1)};
  const dupI=grp(live('items'),i=>i.wh+'|'+norm(i.name)),dupC=grp(live('customers'),c=>String(c.phone||'').replace(/\D/g,'')),dupS=grp(live('suppliers'),c=>String(c.phone||'').replace(/\D/g,''));
- const loss=live('items').filter(i=>!isFA(i)&&num(i.sell)>0&&num(i.buy)>num(i.sell));
+ const loss=role().owner?live('items').filter(i=>!isFA(i)&&num(i.sell)>0&&num(i.buy)>num(i.sell)):[];
  return{low,late,exp,chq,dupI,dupC,dupS,loss,n:low.length+late.length+exp.length+chq.length+dupI.length+dupC.length+dupS.length+loss.length};
 }
 V.ins=()=>{
@@ -2469,7 +2469,7 @@ V.ins=()=>{
  ${(can('sales')||role().owner)?sec('فواتير بيع متأخرة أكتر من 14 يوم',X.late.length,lateB):''}
  ${sec('صلاحية قربت أو خلصت (30 يوم)',X.exp.length,expB)}
  ${can('safe')?sec('شيكات مستحقة قريب',X.chq.length,chqB):''}
- ${sec('أصناف سعر بيعها أقل من الشراء',X.loss.length,lossB)}
+ ${role().owner?sec('أصناف سعر بيعها أقل من الشراء',X.loss.length,lossB):''}
  ${sec('بيانات مكررة',X.dupI.length+X.dupC.length+X.dupS.length,dupB)}
  </div>`;
 };
