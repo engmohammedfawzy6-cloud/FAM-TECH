@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>FAM Tech</title>
-<meta name="theme-color" content="#12263A">
+<meta name="theme-color" content="#0D3B66">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="FAM Tech">
@@ -14,7 +14,7 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Readex+Pro:wght@400;500;600&display=swap" rel="stylesheet">
 <script>try{const t=localStorage.getItem('fam2_theme')||'auto';document.documentElement.dataset.theme=t=='auto'?(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):t}catch(e){}</script>
 <style>
 :root{
@@ -344,6 +344,122 @@ table.t{width:100%;border-collapse:collapse;font-size:14px}
 .ag{display:grid;grid-template-columns:110px 1fr auto;align-items:center;gap:10px;padding:7px 0;border-bottom:1px solid var(--ln);font-size:13px}.ag:last-child{border:0}.ag div{display:flex;flex-direction:column;gap:3px}.ag i{display:block;height:8px;border-radius:4px;min-width:2px}
 [data-tip]{cursor:pointer}
 .gbtn{display:flex;align-items:center;gap:12px;width:100%;text-align:start;background:var(--sf);border:1px solid var(--ac);border-radius:var(--r);padding:12px 14px;margin-bottom:14px}.gbtn .m{flex:1}.gbtn .m b{display:block;font-size:16px}.gbtn .m small{color:var(--mu)}.gbtn>svg{width:18px;height:18px;color:var(--mu)}.gbtn .th{color:var(--ac)}
+
+/* =========================================================
+   FAM Tech 2.1 — Blueprint design layer + motion
+   ========================================================= */
+:root{
+ --nv:#0F2F52;--band:#0D3B66;--bandMu:#A9C3DC;--dim:#7FB6E6;
+ --bg:#EEF1F4;--ln:#D5DDE5;--mu:#56687A;
+ --r:7px;--cut:18px;
+ --ez:cubic-bezier(.2,.8,.2,1);--spring:cubic-bezier(.22,1.2,.36,1);
+ --grid:rgba(255,255,255,.075);--grid2:rgba(255,255,255,.03);
+ --dot:rgba(13,59,102,.07);
+ --fd:"Readex Pro","IBM Plex Sans Arabic",system-ui,sans-serif;
+}
+[data-theme=dark]{
+ --nv:#1A4675;--band:#0A2744;--bandMu:#8FB0CF;--dim:#5FA4DE;
+ --bg:#07111B;--sf:#0E1B29;--sf2:#132436;--ln:#1F3349;
+ --grid:rgba(127,182,230,.07);--grid2:rgba(127,182,230,.03);--dot:rgba(127,182,230,.06);
+}
+body{background-image:radial-gradient(var(--dot) 1px,transparent 1.2px);background-size:22px 22px;background-attachment:fixed}
+.band h1,.ph h2,.ph0 h2,.sh header h3,.brand b,#login h2,.stats b,.kv b,.row .e b,.big,.tot .grand,.accs b,.whc .wt b,.qk b,.whc .wv b{font-family:var(--fd);letter-spacing:0}
+.stats b,.kv b,.row .e b,.big,.accs b{font-weight:500}
+
+/* blueprint sheet: header band, side rail, login */
+.band,#side,#login{background-color:var(--band);background-image:
+ linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px),
+ linear-gradient(var(--grid2) 1px,transparent 1px),linear-gradient(90deg,var(--grid2) 1px,transparent 1px);
+ background-size:48px 48px,48px 48px,12px 12px,12px 12px;background-position:-1px -1px}
+.band{position:relative;padding-bottom:26px}
+.band h1{display:table;font-weight:600;font-size:25px;line-height:1.35}
+.band h1::after{content:"";display:block;height:9px;margin-top:5px;transform-origin:100% 50%;
+ background:linear-gradient(var(--dim),var(--dim)) center/100% 1px no-repeat,linear-gradient(var(--dim),var(--dim)) 100% 0/1px 100% no-repeat,linear-gradient(var(--dim),var(--dim)) 0 0/1px 100% no-repeat}
+.band::before{content:"";position:absolute;top:calc(10px + env(safe-area-inset-top,0px));inset-inline-end:10px;width:14px;height:14px;opacity:.5;pointer-events:none;
+ background:linear-gradient(var(--dim),var(--dim)) center/100% 1px no-repeat,linear-gradient(var(--dim),var(--dim)) center/1px 100% no-repeat}
+@media (min-width:900px){.band h1{font-size:28px}.band::before{top:12px;inset-inline-end:14px}}
+.stats{border-radius:6px;background:rgba(127,182,230,.22);border:1px solid rgba(127,182,230,.22)}
+.stats div,.stats button{background:color-mix(in srgb,var(--band) 92%,#000)}
+.stats b{font-size:21px}
+.ib{border-radius:8px}
+.chip-s{border-radius:6px}
+
+/* surfaces: precise, thin, machined */
+.panel,.whc,.qk button,.qa button,.line,.tot,.kv,.insb,.gbtn,.pc{border-radius:var(--r)}
+.panel{box-shadow:0 1px 0 rgba(13,40,70,.04)}
+.ph{background:linear-gradient(var(--sf2),var(--sf2)) 0 100%/100% 1px no-repeat}
+.ph h2{font-weight:600;font-size:15px}
+.th{border-radius:6px}
+.tag{border-radius:4px}
+.chips button{border-radius:6px}
+.seg{border-radius:8px}
+input,select,textarea{border-radius:7px}
+.btn{border-radius:8px}
+.btn.pri,.qa button.pri{clip-path:polygon(0 0,100% 0,100% 100%,12px 100%,0 calc(100% - 12px));border-radius:0}
+.qa button.pri{border-radius:0}
+.whc:hover,.qa button:hover,.qk button:hover{border-color:var(--ac)}
+#fab{border-radius:0;clip-path:polygon(0 0,100% 0,100% 100%,16px 100%,0 calc(100% - 16px));box-shadow:none;filter:drop-shadow(0 6px 14px rgba(0,0,0,.28))}
+.sh{border-radius:16px 16px 0 0}.sh header{border-radius:16px 16px 0 0}
+@media (min-width:700px){.sh{border-radius:12px}.sh header{border-radius:12px 12px 0 0}.sh footer{border-radius:0 0 12px 12px}}
+#toast div{border-radius:8px}
+
+/* press feedback */
+.btn,.qa button,.qk button,.whc,button.row,.chips button,.seg button,#tabs button,#side nav button,.ib,#fab,.pc,.stats button{transition:transform .14s var(--ez),background-color .2s,border-color .2s,color .2s}
+.btn:active,.qa button:active,.qk button:active,.whc:active,.chips button:active,.ib:active,.pc:active{transform:scale(.97)}
+button.row:active{transform:scale(.99)}
+#fab:active{transform:scale(.92)}
+#tabs button:active svg{transform:scale(.88)}
+#tabs button svg{transition:transform .18s var(--spring)}
+#tabs button[aria-current=page] svg{transform:translateY(-1px)}
+
+/* sliding nav indicators */
+#tabs button[aria-current=page]::before{display:none}
+#tabs .ind{position:absolute;top:0;height:3px;background:var(--ac);border-radius:0 0 3px 3px;pointer-events:none}
+#sidenav{position:relative}
+#side nav button[aria-current=page]{background:none;box-shadow:none}
+#sidenav .ind{position:absolute;inset-inline:0;background:rgba(255,255,255,.09);border-radius:8px;box-shadow:inset -3px 0 0 var(--ac);pointer-events:none}
+#sidenav button{z-index:1}
+.ind.mv{transition:left .42s var(--spring),width .42s var(--spring),top .42s var(--spring),height .42s var(--spring)}
+
+/* page enter — one orchestrated sequence */
+#main{overflow-x:clip}
+.page.enter .band{animation:bandIn .7s var(--ez) both}
+.page.enter .band h1{animation:wipe .62s .06s var(--ez) both}
+.page.enter .band h1::after{animation:draw .7s .2s var(--ez) both}
+.page.enter .band p{animation:rise .5s .16s var(--ez) both}
+.page.enter .band .stats,.page.enter .band .bsel{animation:rise .55s .22s var(--ez) both}
+.page.enter .band::before{animation:spin .8s .1s var(--ez) both}
+.page.enter>.wrap{animation:slideIn .55s .12s var(--ez) both}
+@keyframes bandIn{from{background-position:-1px -25px,-25px -1px,-1px -7px,-7px -1px}}
+@keyframes wipe{from{clip-path:inset(0 0 0 100%);transform:translateX(14px)}to{clip-path:inset(0 0 -20px 0)}}
+@keyframes draw{from{transform:scaleX(0)}}
+@keyframes rise{from{opacity:0;transform:translateY(10px)}}
+@keyframes spin{from{opacity:0;transform:rotate(-90deg) scale(.4)}}
+@keyframes slideIn{from{opacity:0;transform:translate3d(var(--dx,0),var(--dy,14px),0)}}
+
+/* sheets: spring in, ease out */
+.ov{animation:fade .22s ease-out;backdrop-filter:blur(2px)}
+.sh{animation:shUp .42s var(--spring)}
+@media (min-width:700px){.sh{animation:shPop .34s var(--spring)}}
+.ov.out{animation:fadeOut .2s ease-in forwards}
+.ov.out .sh{animation:shDown .2s ease-in forwards}
+@keyframes shUp{from{transform:translateY(60%);opacity:.6}}
+@keyframes shPop{from{transform:translateY(18px) scale(.96);opacity:0}}
+@keyframes shDown{to{transform:translateY(28px);opacity:0}}
+@keyframes fadeOut{to{opacity:0}}
+#toast div{animation:toastIn .38s var(--spring)}
+@keyframes toastIn{from{opacity:0;transform:translateY(16px) scale(.94)}}
+.zoom{animation:fade .2s}.zoom img{animation:shPop .3s var(--spring)}
+
+/* theme switch: circular reveal */
+::view-transition-old(root),::view-transition-new(root){animation:none;mix-blend-mode:normal}
+::view-transition-new(root){z-index:2}
+
+/* login on the drafting sheet */
+#login .box{animation:rise .6s var(--ez) both}
+#login .brand .mark{animation:spin .8s .1s var(--ez) both}
+#login input{border-radius:7px}
+@media (prefers-reduced-motion:reduce){.ind.mv{transition:none}}
 </style>
 </head>
 <body>
@@ -563,7 +679,7 @@ function sheet({title,body,foot='',wide=false,onClose}){
  setTimeout(()=>{const f=$('[autofocus]',ov);if(f&&matchMedia('(min-width:700px)').matches)f.focus()},60);
  return o;
 }
-function closeSheet(o){const i=STACK.indexOf(o);if(i<0)return;STACK.splice(i,1);o.el.remove();o.onClose&&o.onClose()}
+function closeSheet(o){const i=STACK.indexOf(o);if(i<0)return;STACK.splice(i,1);const el=o.el;if(RM())el.remove();else{el.classList.add('out');el.style.pointerEvents='none';$$('[id]',el).forEach(n=>n.removeAttribute('id'));setTimeout(()=>el.remove(),200)}o.onClose&&o.onClose()}
 function closeAll(){while(STACK.length)closeSheet(STACK[STACK.length-1])}
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&STACK.length)STACK[STACK.length-1].close()});
 function ask(msg,yes,fn,danger){const o=sheet({title:'تأكيد',body:`<p style="margin:0;font-size:16px">${msg}</p>`,foot:`<button class="btn" data-close2>رجوع</button><button class="btn ${danger?'dan':'pri'}" data-yes>${yes}</button>`});$('[data-close2]',o.el).onclick=()=>o.close();$('[data-yes]',o.el).onclick=()=>{o.close();fn()}}
@@ -601,13 +717,44 @@ const findByCode=c=>{c=String(c||'').trim();return c?live('items').find(i=>i.bar
 const PAGES=[['home','الرئيسية','home'],['items','الأصناف','box'],['pur','الفواتير','cart'],['sup','الحسابات','users'],['safe','الخزنة','safe'],['exp','العهدة','wallet'],['more','المزيد','more']];
 let PAGE='home';
 const UI={q:'',wh:'',pq:'',sq:'',eq:'',em:new Date(Date.now()-new Date().getTimezoneOffset()*6e4).toISOString().slice(0,7),et:'mov',ecat:'',lq:'',lu:'',la:'',ls:'',ln:150,mt:'ord',mq:'',hm:'',sa:'',sm:'',fq:'',at:'c',it:''};
-function go(p){if(!PAGES.some(x=>x[0]===p)&&!['log','mfg','pos','ins','chq','charts'].includes(p))p='home';PAGE=p;if(location.hash!=='#'+p)history.replaceState(null,'','#'+p);render();window.scrollTo(0,0)}
+function go(p){if(!PAGES.some(x=>x[0]===p)&&!['log','mfg','pos','ins','chq','charts'].includes(p))p='home';{const ord=[...PAGES.map(x=>x[0]),'charts','pos','mfg','ins','chq','log'],a=ord.indexOf(PAGE),b=ord.indexOf(p);NAVD=p===PAGE?0:Math.sign(b-a)}PAGE=p;if(location.hash!=='#'+p)history.replaceState(null,'','#'+p);render();window.scrollTo(0,0)}
 function navHTML(){const na=alerts().length;return PAGES.filter(x=>x[0]!=='safe'||can('safe')).map(([k,t,i])=>`<button data-go="${k}" ${PAGE===k?'aria-current="page"':''}>${ic(i)}<span>${t}</span>${k==='sup'&&na?`<i class="bdg" aria-label="${na} مواعيد">${na>99?'99+':na}</i>`:''}</button>`).join('')}
 let RQ=false;
+/* ---------- motion ---------- */
+let NAVD=0,LASTK=null;const INDP={};
+const RM=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
+let LP=null;addEventListener('pointerdown',e=>{LP=[e.clientX,e.clientY]},true);
+function navInd(nav,key,vert){
+ const c=nav.querySelector('[aria-current=page]');const i=document.createElement('i');i.className='ind';i.setAttribute('aria-hidden','true');nav.appendChild(i);
+ if(!c){i.style.opacity=0;delete INDP[key];return}
+ const r=vert?[c.offsetTop,c.offsetHeight]:[c.offsetLeft+c.offsetWidth*.26,c.offsetWidth*.48];
+ if(!r[1])return;
+ const set=v=>{if(vert){i.style.top=v[0]+'px';i.style.height=v[1]+'px'}else{i.style.left=v[0]+'px';i.style.width=v[1]+'px'}};
+ const p=INDP[key];
+ if(p&&!RM()&&(Math.abs(p[0]-r[0])>1||Math.abs(p[1]-r[1])>1)){set(p);void i.offsetWidth;i.classList.add('mv')}
+ set(r);INDP[key]=r;
+}
+function countUp(el){
+ const t=el.textContent.trim();if(!/^-?[\d,]+(\.\d+)?$/.test(t))return;
+ const v=parseFloat(t.replace(/,/g,''));if(!v)return;
+ const d=(t.split('.')[1]||'').length,t0=performance.now(),D=750;
+ const f=now=>{if(!el.isConnected)return;const k=Math.min(1,(now-t0)/D),e=1-Math.pow(1-k,3);
+  if(k<1){const x=v*e;el.textContent=nf(d?x:Math.round(x));requestAnimationFrame(f)}else el.textContent=t};
+ requestAnimationFrame(f);
+}
+function pageEnter(){
+ const pg=$('#main .page');if(!pg||RM())return;
+ pg.style.setProperty('--dx',NAVD?(NAVD>0?'-28px':'28px'):'0px');pg.style.setProperty('--dy',NAVD?'0px':'14px');
+ pg.classList.add('enter');
+ $$('.band .stats .num',pg).forEach(countUp);
+ setTimeout(()=>pg.classList.remove('enter'),900);
+}
 function render(){
  const a=document.activeElement,aid=a&&a.id&&$('#main').contains(a)?a.id:null,sel=aid&&a.selectionStart;
  $('#tabs').innerHTML=navHTML();$('#sidenav').innerHTML=navHTML()+(role().blocked?'':`<button data-go="charts" ${PAGE==='charts'?'aria-current="page"':''}>${ic('chart')}<span>الرسومات</span></button>`);{const n=$$('#tabs button').length;$('#tabs').style.setProperty('--tn',n);$('#tabs').classList.toggle('t7',n>6)}
  $('#main').innerHTML=`<div class="page">${role().blocked?blockedView():V[PAGE]()}</div>`;
+ navInd($('#tabs'),'t',false);navInd($('#sidenav'),'s',true);
+ {const k=PAGE+'|'+(PAGE==='items'?UI.wh+'|'+UI.wall:'');if(k!==LASTK){LASTK=k;pageEnter()}NAVD=0}
  syncChip();
  let fb=$('#fab');if(!fb){fb=document.createElement('button');fb.id='fab';fb.dataset.a='quick';fb.setAttribute('aria-label','إضافة سريعة');fb.title='إضافة سريعة';fb.innerHTML=ic('plus');document.body.appendChild(fb)}fb.hidden=!!role().blocked||!QA().length||PAGE==='pos'||PAGE==='charts';
  if(aid){const n=document.getElementById(aid);if(n){n.focus();try{n.setSelectionRange(sel,sel)}catch(e){}}}
@@ -2106,7 +2253,7 @@ function companySheet(){const st=settings(),c=st.company;
 function unitsSheet(){const st=settings();
  const o=sheet({title:'الوحدات',body:`<p class="hint">كل وحدة في سطر.</p><textarea style="height:220px" data-u>${esc(st.units.join('\n'))}</textarea>`,foot:`<button class="btn pri" data-ok>${ic('save')}حفظ</button>`});
  $('[data-ok]',o.el).onclick=()=>{const u=[...new Set($('[data-u]',o.el).value.split('\n').map(s=>s.trim()).filter(Boolean))];if(!u.length)return;save('meta',{...st,units:u});o.close();toast('اتحفظت الوحدات')}}
-function setTheme(t){try{localStorage.setItem('fam2_theme',t)}catch(e){}document.documentElement.dataset.theme=t==='auto'?(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):t;$('meta[name=theme-color]').content=document.documentElement.dataset.theme==='dark'?'#0E2236':'#12263A';render()}
+function setTheme(t,noVT){try{localStorage.setItem('fam2_theme',t)}catch(e){}if(!noVT&&document.startViewTransition&&!RM()){const [x,y]=LP||[innerWidth/2,0],R=Math.hypot(Math.max(x,innerWidth-x),Math.max(y,innerHeight-y));const v=document.startViewTransition(()=>{setTheme(t,1)});v.ready.then(()=>document.documentElement.animate({clipPath:[`circle(0px at ${x}px ${y}px)`,`circle(${R}px at ${x}px ${y}px)`]},{duration:560,easing:'cubic-bezier(.2,.8,.2,1)',pseudoElement:'::view-transition-new(root)'})).catch(()=>{});return}document.documentElement.dataset.theme=t==='auto'?(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):t;$('meta[name=theme-color]').content=document.documentElement.dataset.theme==='dark'?'#0A2744':'#0D3B66';render()}
 
 /* =========================================================
    Firebase sync — مساحة جديدة fam/v2 (البيانات القديمة مش بتتلمس)
