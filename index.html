@@ -2960,7 +2960,8 @@ const rfqSeen=r=>isMgr()||rfqMine(r);
 const rfqResps=r=>live('rfqr').filter(x=>x.rfq===r.id).sort((a,b)=>(a.ct||0)-(b.ct||0));
 const rfqMy=r=>{const x=byId('rfqr',r.id+'_'+curUid());return x&&!x.del?x:null};
 const uName=id=>(byId('users',id)||{}).name||'مستخدم';
-const rfqTitle=r=>r.title||(r.lines||[]).slice(0,3).map(l=>itName(l.item)).join('، ')+((r.lines||[]).length>3?'…':'');
+const rfqIt=l=>{const it=byId('items',l.item);return it&&!it.del?it:{name:l.name||'صنف ممسوح',unit:l.unit||'',nw:!it}};
+const rfqTitle=r=>r.title||(r.lines||[]).slice(0,3).map(l=>rfqIt(l).name).join('، ')+((r.lines||[]).length>3?'…':'');
 const respWho=x=>x.manual?'عرض اتسجّل يدوي':uName(x.by);
 const respSup=x=>x.sup&&byId('suppliers',x.sup)?supName(x.sup):(x.supName||'');
 function respCalc(r,x){let tot=0,miss=0;const P={},NA={};(r.lines||[]).forEach(l=>{const y=(x.lines||[]).find(z=>z.item===l.item);if(y&&!y.na&&num(y.price)>0){P[l.item]=num(y.price);tot+=num(l.qty)*num(y.price)}else{miss++;if(y&&y.na)NA[l.item]=1}});return{tot:r2(tot),miss,P,NA}}
@@ -2972,7 +2973,7 @@ V.rfq=()=>{
  if(role().blocked)return blockedView();
  const T=UI.rt==='done'?'done':'open',q=norm(UI.rq);
  const all=live('rfq').filter(rfqSeen);
- const L=all.filter(r=>(T==='open')===(r.status==='open')).filter(r=>!q||norm(rfqTitle(r)+' '+r.no+' '+(r.lines||[]).map(l=>itName(l.item)).join(' ')).includes(q)).sort((a,b)=>(b.date||'').localeCompare(a.date||'')||b.no-a.no);
+ const L=all.filter(r=>(T==='open')===(r.status==='open')).filter(r=>!q||norm(rfqTitle(r)+' '+r.no+' '+(r.lines||[]).map(l=>rfqIt(l).name).join(' ')).includes(q)).sort((a,b)=>(b.date||'').localeCompare(a.date||'')||b.no-a.no);
  const op=all.filter(r=>r.status==='open'),M=isMgr();
  const wait=M?op.filter(r=>rfqResps(r).length).length:op.filter(r=>rfqMine(r)&&!rfqMy(r)).length;
  const st=`<div class="stats"><div><small>طلبات مفتوحة</small><b>${fmt(op.length)}</b></div><div><small>${M?'فيها عروض وصلت':'مستنية ردك'}</small><b>${fmt(wait)}</b></div></div>`;
@@ -3002,16 +3003,17 @@ function rfqForm(id){
  <label class="fld"><span>عنوان الطلب (اختياري)</span><input name="title" value="${esc(Q.title)}" placeholder="مثلاً: خامات تصنيع الشهر الجاي"></label>
  <div class="g2"><label class="fld"><span>التاريخ</span><input name="date" type="date" value="${Q.date}"></label><label class="fld"><span>آخر معاد للعروض</span><input name="until" type="date" value="${esc(Q.until||'')}"></label></div>
  <div class="fld"><span>ابعته لمين <em>*</em></span><div class="panel" style="margin:0">${U.length?(U.length>1?`<label class="row" style="cursor:pointer"><input type="checkbox" data-all style="width:20px;height:20px;accent-color:var(--ac)"><span class="m"><b>الكل</b></span></label>`:'')+U.map(u=>`<label class="row" style="cursor:pointer"><input type="checkbox" data-to="${u.id}" ${Q.to.includes(u.id)?'checked':''} style="width:20px;height:20px;accent-color:var(--ac)"><span class="m"><b>${esc(u.name)}</b><small><span class="num">${esc(u.username||'')}</span>${got.includes(u.id)?' · بعت عرضه':''}</small></span></label>`).join(''):`<div class="empty">لسه مفيش مستخدمين. اعملهم من المزيد ← المستخدمين والصلاحيات. ولحد ساعتها تقدر تسجّل العروض اللي بتوصلك بنفسك.</div>`}</div></div>
- <div data-lines></div><button type="button" class="addl" data-add>${ic('plus')}إضافة صنف</button>
+ <div data-lines></div><div class="g2"><button type="button" class="addl" data-add>${ic('plus')}صنف من المخزن</button><button type="button" class="addl" data-addnew>${ic('plus')}صنف جديد</button></div>
  <label class="fld" style="margin-top:12px"><span>ملاحظات لليوزرز</span><textarea name="notes" placeholder="مثلاً: عاوزين ماركة معينة، التوريد على المكتب، الأسعار شاملة الضريبة">${esc(Q.notes)}</textarea></label>`,
  foot:`<button class="btn pri" data-ok>${ic('done')}${src?'حفظ':'ابعت الطلب'}</button>`});
  const L=$('[data-lines]',o.el),all=$('[data-all]',o.el),tos=$$('[data-to]',o.el);
  const syncAll=()=>{if(all)all.checked=tos.length&&tos.every(x=>x.checked)};syncAll();
  all&&(all.onchange=()=>tos.forEach(x=>x.checked=all.checked));tos.forEach(x=>x.onchange=syncAll);
- const drawL=()=>{L.innerHTML=Q.lines.map((l,i)=>{const it=byId('items',l.item)||{name:'صنف ممسوح'};return `<div class="line" data-i="${i}"><div class="lt">${thumb(it)}<b>${esc(it.name)}</b><small class="hint" style="margin:0 6px">في المخزن ${plain(qtyOf(l.item))} ${esc(it.unit||'')}</small><button type="button" data-rm aria-label="شيل">${ic('x')}</button></div><div class="g2"><label><span>الكمية المطلوبة</span><input type="number" inputmode="decimal" step="any" min="0" data-k="qty" value="${l.qty}"></label><label><span>مواصفات / ملاحظة</span><input data-k="note" value="${esc(l.note||'')}" placeholder="ماركة، مقاس…"></label></div></div>`}).join('')||`<p class="hint" style="text-align:center;margin:6px 0 12px">ضيف الأصناف اللي عاوز أسعارها</p>`};
+ const drawL=()=>{L.innerHTML=Q.lines.map((l,i)=>{const it=rfqIt(l);return `<div class="line" data-i="${i}"><div class="lt">${thumb(it)}<b>${esc(it.name)}</b><small class="hint" style="margin:0 6px">${it.nw?'<span class="tag">صنف جديد</span> '+esc(it.unit||''):`في المخزن ${plain(qtyOf(l.item))} ${esc(it.unit||'')}`}</small><button type="button" data-rm aria-label="شيل">${ic('x')}</button></div><div class="g2"><label><span>الكمية المطلوبة</span><input type="number" inputmode="decimal" step="any" min="0" data-k="qty" value="${l.qty}"></label><label><span>مواصفات / ملاحظة</span><input data-k="note" value="${esc(l.note||'')}" placeholder="ماركة، مقاس…"></label></div></div>`}).join('')||`<p class="hint" style="text-align:center;margin:6px 0 12px">ضيف الأصناف اللي عاوز أسعارها</p>`};
  L.oninput=e=>{const k=e.target.dataset.k;if(!k)return;const l=Q.lines[+e.target.closest('.line').dataset.i];l[k]=k==='qty'?num(e.target.value):e.target.value};
  L.onclick=e=>{if(e.target.closest('[data-rm]')){Q.lines.splice(+e.target.closest('.line').dataset.i,1);drawL()}};
  $('[data-add]',o.el).onclick=()=>itemPicker(it=>{if(!it)return;const ex=Q.lines.find(l=>l.item===it.id);if(ex)ex.qty=num(ex.qty)+1;else Q.lines.push({item:it.id,qty:1,note:''});drawL()});
+ $('[data-addnew]',o.el).onclick=()=>rfqNewLine(l=>{Q.lines.push(l);drawL()});
  drawL();
  $('[data-ok]',o.el).onclick=()=>{
   Q.title=$('[name=title]',o.el).value.trim();Q.date=$('[name=date]',o.el).value||today();Q.until=$('[name=until]',o.el).value;Q.notes=$('[name=notes]',o.el).value.trim();
@@ -3020,6 +3022,23 @@ function rfqForm(id){
   if(!Q.lines.length){toast('ضيف صنف واحد على الأقل');drawL();return}
   if(U.length&&!Q.to.length){toast('اختار يوزر واحد على الأقل يبعتله الطلب');return}
   save('rfq',Q);o.close();toast(src?`اتحفظ طلب التسعير ${Q.no}`:Q.to.length?`اتبعت طلب التسعير ${Q.no} لـ ${Q.to.length} يوزر`:`اتسجّل طلب التسعير ${Q.no}`)};
+}
+
+function rfqNewLine(cb){
+ const U=settings().units||['قطعة'];
+ const o=sheet({title:'صنف جديد في الطلب',body:`<p class="hint" style="margin-top:0">للأصناف اللي مش متسجلة في المخزن. مش هيتضاف للمخزن غير لو اخترت عرض وعملت بيه أمر شراء.</p>
+ <label class="fld"><span>اسم الصنف <em>*</em></span><input name="name" autocomplete="off" placeholder="مثلاً: دريل شحن 18 فولت"></label>
+ <div class="g2"><label class="fld"><span>الكمية</span><input name="qty" type="number" inputmode="decimal" step="any" min="0" value="1"></label><label class="fld"><span>الوحدة</span><input name="unit" list="rfqUnits" value="${esc(U[0]||'قطعة')}" autocomplete="off"><datalist id="rfqUnits">${U.map(u=>`<option value="${esc(u)}">`).join('')}</datalist></label></div>
+ <label class="fld"><span>مواصفات / ملاحظة</span><input name="note" placeholder="ماركة، مقاس…"></label>`,
+ foot:`<button class="btn" data-more>${ic('plus')}حفظ وضيف غيره</button><button class="btn pri" data-ok>${ic('done')}ضيف</button>`});
+ const f=n=>$(`[name=${n}]`,o.el);setTimeout(()=>f('name').focus(),50);
+ const add=more=>{const name=f('name').value.trim(),qty=num(f('qty').value);if(!name){toast('اكتب اسم الصنف');f('name').focus();return}if(qty<=0){toast('اكتب الكمية');return}
+  const ex=live('items').find(i=>norm(i.name)===norm(name));
+  cb(ex?{item:ex.id,qty,note:f('note').value.trim()}:{item:'n_'+uid(),name,unit:f('unit').value.trim(),qty,note:f('note').value.trim()});
+  if(ex)toast('الصنف ده موجود في المخزن واتضاف منه');
+  if(more){f('name').value='';f('note').value='';f('qty').value='1';f('name').focus()}else o.close()};
+ $('[data-ok]',o.el).onclick=()=>add(false);$('[data-more]',o.el).onclick=()=>add(true);
+ f('name').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();add(false)}};
 }
 
 /* --- عرض السعر (اليوزر، أو المدير يسجّله يدوي) --- */
@@ -3044,7 +3063,7 @@ function respForm(rid,{id,manual}={}){
  foot:`${has&&isMgr()?`<button class="btn dan ic" data-del aria-label="حذف العرض">${ic('trash')}</button>`:''}<button class="btn pri" data-ok>${ic('done')}${has?'حفظ التعديل':'ابعت العرض'}</button>`});
  const LL=$('[data-lines]',o.el),G=$('[data-grand]',o.el);
  const tot=()=>r2(r.lines.reduce((s,l)=>{const y=lineOf(l.item);return s+(y.na?0:num(l.qty)*num(y.price))},0));
- LL.innerHTML=r.lines.map(l=>{const it=byId('items',l.item)||{name:'صنف'},y=lineOf(l.item);return `<div class="line" data-it="${l.item}"><div class="lt">${thumb(it)}<b>${esc(it.name)}</b><small class="hint" style="margin:0 6px">مطلوب <span class="num">${plain(l.qty)}</span> ${esc(it.unit||'')}${l.note?' · '+esc(l.note):''}</small></div>
+ LL.innerHTML=r.lines.map(l=>{const it=rfqIt(l),y=lineOf(l.item);return `<div class="line" data-it="${l.item}"><div class="lt">${thumb(it)}<b>${esc(it.name)}</b><small class="hint" style="margin:0 6px">مطلوب <span class="num">${plain(l.qty)}</span> ${esc(it.unit||'')}${l.note?' · '+esc(l.note):''}</small></div>
   <div class="g2"><label><span>سعر الوحدة</span><input type="number" inputmode="decimal" step="any" min="0" data-k="price" value="${y.na?'':esc(y.price)}" ${y.na?'disabled':''}></label><label><span>الإجمالي</span><input disabled data-lt value="${y.na?'—':plain(num(l.qty)*num(y.price))}"></label></div>
   <div class="exl"><label style="display:flex;align-items:center;gap:6px;cursor:pointer;flex:none"><input type="checkbox" data-k="na" ${y.na?'checked':''} style="width:20px;height:20px;accent-color:var(--ac)">مش متاح</label><input data-k="note" value="${esc(y.note||'')}" placeholder="ملاحظة: ماركة، بديل…" style="max-width:none;flex:1"></div></div>`}).join('');
  G.innerHTML=money(tot());
@@ -3071,7 +3090,7 @@ function viewRfq(id){
   if(r.status==='open'){respForm(id);return}
   const m=rfqMy(r),w=!!(m&&r.win===m.id),C=m&&respCalc(r,m);
   sheet({title:`طلب تسعير ${r.no}`,wide:true,body:`<div class="kv"><div><small>الحالة</small><b><span class="tag ${w?'ok':r.status==='lost'?'er':''}">${w?'اتختار عرضك':r.status==='won'?'اتختار عرض تاني':'الطلب اتلغى'}</span></b></div><div><small>عرضك</small><b>${m?money(C.tot):'مبعتش عرض'}</b></div></div>
-  <div class="panel"><table class="t"><thead><tr><th>الصنف</th><th class="n">الكمية</th><th class="n">سعرك</th></tr></thead><tbody>${r.lines.map(l=>`<tr><td>${esc(itName(l.item))}</td><td class="n">${fmt(l.qty)}</td><td class="n">${m?(C.P[l.item]?fmt(C.P[l.item]):C.NA[l.item]?'مش متاح':'—'):'—'}</td></tr>`).join('')}</tbody></table></div>`});
+  <div class="panel"><table class="t"><thead><tr><th>الصنف</th><th class="n">الكمية</th><th class="n">سعرك</th></tr></thead><tbody>${r.lines.map(l=>`<tr><td>${esc(rfqIt(l).name)}</td><td class="n">${fmt(l.qty)}</td><td class="n">${m?(C.P[l.item]?fmt(C.P[l.item]):C.NA[l.item]?'مش متاح':'—'):'—'}</td></tr>`).join('')}</tbody></table></div>`});
   return}
  const R=rfqResps(r),[st,sk]=RFQS[r.status]||RFQS.open,K=R.map(x=>({x,...respCalc(r,x)}));
  const full=K.filter(c=>!c.miss),best=full.length?full.reduce((a,b)=>b.tot<a.tot?b:a):null;
@@ -3080,7 +3099,7 @@ function viewRfq(id){
  const win=r.win&&K.find(c=>c.x.id===r.win),po=r.po&&byId('porders',r.po),poOk=po&&!po.del,open=r.status==='open',own=role().owner;
  const head=c=>`<th class="${c===win?'wcol':''}"><b>${esc(respWho(c.x))}</b>${respSup(c.x)?`<br><small>${esc(respSup(c.x))}</small>`:''}${c===win?'<br><span class="tag ok">المختار</span>':c===best&&K.length>1?'<br><span class="tag ok">أرخص إجمالي</span>':''}</th>`;
  const cmp=K.length?`<div class="cmpw"><table class="t cmp"><thead><tr><th>الصنف</th>${K.map(head).join('')}</tr></thead><tbody>
- ${r.lines.map(l=>{const it=byId('items',l.item)||{name:'صنف'};return `<tr><td><b>${esc(it.name)}</b><br><small class="hint" style="margin:0">${plain(l.qty)} ${esc(it.unit||'')}${l.note?' · '+esc(l.note):''}</small></td>${K.map(c=>{const p=c.P[l.item],y=(c.x.lines||[]).find(z=>z.item===l.item);return `<td class="n${p&&p===minP[l.item]&&K.length>1?' best':''}">${p?`${fmt(p)}<br><small>${fmt(p*num(l.qty))}</small>`:c.NA[l.item]?'<small>مش متاح</small>':'—'}${y&&y.note?`<br><small class="hint" style="margin:0;white-space:normal">${esc(y.note)}</small>`:''}</td>`}).join('')}</tr>`}).join('')}
+ ${r.lines.map(l=>{const it=rfqIt(l);return `<tr><td><b>${esc(it.name)}</b><br><small class="hint" style="margin:0">${plain(l.qty)} ${esc(it.unit||'')}${l.note?' · '+esc(l.note):''}</small></td>${K.map(c=>{const p=c.P[l.item],y=(c.x.lines||[]).find(z=>z.item===l.item);return `<td class="n${p&&p===minP[l.item]&&K.length>1?' best':''}">${p?`${fmt(p)}<br><small>${fmt(p*num(l.qty))}</small>`:c.NA[l.item]?'<small>مش متاح</small>':'—'}${y&&y.note?`<br><small class="hint" style="margin:0;white-space:normal">${esc(y.note)}</small>`:''}</td>`}).join('')}</tr>`}).join('')}
  <tr class="sum"><td><b>الإجمالي</b></td>${K.map(c=>`<td class="n${c===best&&K.length>1?' best':''}"><b>${fmt(c.tot)}</b>${c.miss?`<br><small class="tag wn">ناقص ${c.miss} صنف</small>`:''}</td>`).join('')}</tr>
  <tr><td>التوريد</td>${K.map(c=>`<td class="n">${c.x.days!==''&&c.x.days!=null?fmt(c.x.days)+' يوم':'—'}</td>`).join('')}</tr>
  <tr><td>الدفع</td>${K.map(c=>`<td>${esc(c.x.pay||'—')}</td>`).join('')}</tr>
@@ -3109,6 +3128,22 @@ function viewRfq(id){
 function poFromRfq(id){
  const r=byId('rfq',id),x=r&&r.win&&byId('rfqr',r.win);if(!x||x.del){toast('اختار عرض الأول');return}
  if(!can('purchases')){toast(NOPERM);return}
+ const C0=respCalc(r,x),NW=r.lines.filter(l=>C0.P[l.item]&&rfqIt(l).nw);
+ if(NW.length){
+  if(!canWrite('items',{})){toast('فيه أصناف جديدة في العرض ومحتاجة صلاحية الأصناف عشان تتسجل في المخزن');return}
+  const o=sheet({title:'أصناف جديدة هتدخل المخزن',body:`<p class="hint" style="margin-top:0">العرض فيه ${NW.length} صنف مش متسجل. هيتسجلوا في المخزن بسعر الشراء من العرض، وبعدين يتعمل أمر الشراء.</p>
+  <div class="panel">${NW.map(l=>`<div class="row"><span class="m"><b>${esc(l.name)}</b><small>${plain(l.qty)} ${esc(l.unit||'')} · ${fmt(C0.P[l.item])} ج.م</small></span></div>`).join('')}</div>
+  <label class="fld"><span>هيتسجلوا في مخزن</span><select name="wh">${whOpts(UI.wh&&byId('warehouses',UI.wh)?UI.wh:live('warehouses')[0]?.id)}</select></label>`,
+  foot:`<button class="btn pri" data-ok>${ic('done')}سجّلهم وكمّل</button>`});
+  $('[data-ok]',o.el).onclick=()=>{const wh=$('[name=wh]',o.el).value;if(!wh){toast('اختار المخزن');return}
+   const map={};logBatch(`تسجيل أصناف جديدة من طلب التسعير ${r.no}`,'items',()=>{NW.forEach(l=>{const ex=live('items').find(i=>norm(i.name)===norm(l.name));
+    if(ex){map[l.item]=ex.id;return}
+    const it={id:uid(),code:nextNo('items','code',1001),name:l.name,wh,unit:l.unit||settings().units[0]||'قطعة',buy:C0.P[l.item],sell:'',open:0,min:'',barcode:newBarcode(),sup:'',notes:'اتضاف من طلب تسعير '+r.no,img:''};save('items',it,{quiet:1});map[l.item]=it.id});
+    const mv=L=>(L||[]).map(z=>map[z.item]?{...z,item:map[z.item]}:z);
+    save('rfq',{...byId('rfq',id),lines:mv(r.lines)},{quiet:1});
+    rfqResps(r).forEach(y=>save('rfqr',{...y,lines:mv(y.lines)},{quiet:1}))});
+   o.close();poFromRfq(id)};
+  return}
  const C=respCalc(r,x),lines=r.lines.filter(l=>C.P[l.item]).map(l=>({item:l.item,qty:num(l.qty),price:C.P[l.item]}));
  let party=x.sup&&byId('suppliers',x.sup)&&!byId('suppliers',x.sup).del?x.sup:'';
  if(!party&&x.supName){const s=live('suppliers').find(s=>norm(s.name)===norm(x.supName));if(s)party=s.id;else if(canWrite('suppliers',{})){const ns={id:uid(),name:x.supName,phone:'',address:'',open:0,days:'',notes:'اتضاف من طلب تسعير '+r.no};save('suppliers',ns,{quiet:1});party=ns.id}}
@@ -3116,7 +3151,7 @@ function poFromRfq(id){
  qForm('porders',null,{party,lines,notes,onSaved:po=>{const c=byId('rfq',id);if(c)save('rfq',{...c,po:po.id},{quiet:1});render()}});
  if(!party)toast('اختار المورد لأمر الشراء');
 }
-function printRfq(r){printHTML(`<div class="doc">${docHead('طلب تسعير','رقم '+r.no+' · '+dshow(r.date))}${r.title||r.until?`<p>${r.title?`<b>${esc(r.title)}</b>`:''}${r.title&&r.until?' · ':''}${r.until?`<b>آخر معاد للعرض:</b> ${dshow(r.until)}`:''}</p>`:''}<table><thead><tr><th>#</th><th>الصنف</th><th>المواصفات</th><th class="r">الكمية</th><th class="r">سعر الوحدة</th><th class="r">الإجمالي</th></tr></thead><tbody>${r.lines.map((l,i)=>{const it=byId('items',l.item)||{name:'—'};return `<tr><td>${i+1}</td><td>${esc(it.name)}</td><td>${esc(l.note||'')}</td><td class="r">${plain(l.qty)} ${esc(it.unit||'')}</td><td class="r"></td><td class="r"></td></tr>`}).join('')}</tbody></table><p>مدة التوريد: ............ يوم &nbsp;&nbsp; طريقة الدفع: ............................</p>${r.notes?`<p style="white-space:pre-wrap">${esc(r.notes)}</p>`:''}</div>`)}
+function printRfq(r){printHTML(`<div class="doc">${docHead('طلب تسعير','رقم '+r.no+' · '+dshow(r.date))}${r.title||r.until?`<p>${r.title?`<b>${esc(r.title)}</b>`:''}${r.title&&r.until?' · ':''}${r.until?`<b>آخر معاد للعرض:</b> ${dshow(r.until)}`:''}</p>`:''}<table><thead><tr><th>#</th><th>الصنف</th><th>المواصفات</th><th class="r">الكمية</th><th class="r">سعر الوحدة</th><th class="r">الإجمالي</th></tr></thead><tbody>${r.lines.map((l,i)=>{const it=rfqIt(l);return `<tr><td>${i+1}</td><td>${esc(it.name)}</td><td>${esc(l.note||'')}</td><td class="r">${plain(l.qty)} ${esc(it.unit||'')}</td><td class="r"></td><td class="r"></td></tr>`}).join('')}</tbody></table><p>مدة التوريد: ............ يوم &nbsp;&nbsp; طريقة الدفع: ............................</p>${r.notes?`<p style="white-space:pre-wrap">${esc(r.notes)}</p>`:''}</div>`)}
 
 /* =========================================================
    Events
