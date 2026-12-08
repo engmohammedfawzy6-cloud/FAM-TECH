@@ -264,7 +264,7 @@ table.t{width:100%;border-collapse:collapse;font-size:14px}
 .accs small{color:var(--mu);font-size:12.5px}.accs .cell{background:var(--sf);padding:10px 14px;display:flex;flex-direction:column;gap:2px}
 .bdg{position:absolute;top:5px;left:calc(50% - 22px);min-width:17px;height:17px;border-radius:9px;background:var(--er);color:#fff;font-size:10.5px;font-weight:700;display:grid;place-items:center;padding:0 4px;font-style:normal;line-height:1}
 #side nav button{position:relative}#side nav .bdg{position:static;margin-inline-start:auto}
-.ph h2 svg{width:18px;height:18px;vertical-align:-3px;color:var(--wn)}.accs b{font-size:19px;font-weight:600}.accs .tt{background:var(--sf2)}
+.ph h2 svg{width:18px;height:18px;vertical-align:-3px;color:var(--wn)}.accs b{font-size:19px;font-weight:600}.ords{grid-template-columns:repeat(auto-fit,minmax(115px,1fr))}.ords button{padding:14px 12px}.ords button:hover{background:var(--sf2)}.ords .oi{width:16px;height:16px;vertical-align:-3px;margin-inline-end:5px;color:var(--ac)}.accs .tt{background:var(--sf2)}
 .tot .grand{font-size:18px;font-weight:700}
 .addl{width:100%;height:50px;border:1.5px dashed var(--ln);border-radius:12px;background:none;color:var(--tx);font-weight:600;display:flex;align-items:center;justify-content:center;gap:8px}
 
@@ -776,6 +776,13 @@ function qaHTML(cls=''){return QA().map(([a,i,t],k)=>`<button class="${k===0?'pr
 function quickSheet(){const L=[...QA(),...[['newSRet','swap','مرتجع بيع','sales','عميل رجّع بضاعة'],['newQuote','tag','عرض سعر','sales','يتحوّل لفاتورة بعدين'],['newPO','cart','أمر شراء','purchases','طلب بضاعة من مورد'],['newRfq','search','طلب تسعير','purchases','اليوزرز يجيبوا أسعار وتختار'],['newChq','wallet','شيك','safe','وارد أو صادر']].filter(x=>can(x[3]))];if(!L.length){toast(NOPERM);return}
  const o=sheet({title:'إضافة سريعة',body:`<div class="qk">${L.map(([a,i,t,p,d])=>`<button data-q="${a}"><span class="th lg ${a==='settleCust'?'add':a==='newCust'?'in':'edit'}">${ic(i)}</span><span><b>${t}</b><small>${d}</small></span></button>`).join('')}</div>`});
  $('.qk',o.el).onclick=e=>{const b=e.target.closest('[data-q]');if(!b)return;o.close();A[b.dataset.q]({})};}
+function homeOrders(){
+ if(role().blocked)return'';const C=[],op=k=>live(k).filter(q=>q.status==='open');
+ if(can('sales')){const L=op('quotes');C.push(`<button data-a="openQuotes"><small>${ic('tag','oi')}عروض الأسعار</small><b>${fmt(L.length)}</b><small>${L.length?'مفتوح · '+nf(L.reduce((s,q)=>s+qTotal(q).net,0))+' ج.م':'مفيش عروض مفتوحة'}</small></button>`)}
+ if(can('purchases')){const L=op('porders');C.push(`<button data-a="openPOs"><small>${ic('cart','oi')}أوامر الشراء</small><b>${fmt(L.length)}</b><small>${L.length?'مستني التوريد · '+nf(L.reduce((s,q)=>s+qTotal(q).net,0))+' ج.م':'مفيش أوامر مفتوحة'}</small></button>`)}
+ if(rfqLink()){const L=live('rfq').filter(r=>r.status==='open'&&rfqSeen(r)),w=isMgr()?L.filter(r=>rfqResps(r).length).length:L.filter(r=>rfqMine(r)&&!rfqMy(r)).length;C.push(`<button data-a="openRfq"><small>${ic('search','oi')}طلبات التسعير</small><b>${fmt(L.length)}</b><small>${w?(isMgr()?'فيها عروض وصلت: '+w:'مستنية ردك: '+w):L.length?'مفتوحة':'مفيش طلبات مفتوحة'}</small></button>`)}
+ return C.length?`<div class="panel"><div class="ph"><h2>العروض والأوامر</h2></div><div class="accs ords">${C.join('')}</div></div>`:'';
+}
 V.home=()=>{
  const d=D(),items=live('items');
  let cost=0,sell=0;items.forEach(i=>{if(isFA(i))return;const q=Math.max(0,d.stock[i.id]);cost+=q*num(i.buy);sell+=q*num(i.sell)});
@@ -799,8 +806,9 @@ V.home=()=>{
   ${qaHTML()}
   <button data-a="scanFind">${ic('scan')}مسح باركود</button>
  </div>
+ ${homeOrders()}
  ${!items.length?`<div class="panel"><div class="empty"><b>المخزن لسه فاضي</b>ابدأ بإضافة الأصناف واحد واحد، أو نزّل ملف Excel جاهز واملاه بالبضاعة وارفعه مرة واحدة.<div class="btns" style="justify-content:center;margin-top:12px"><button class="btn pri" data-a="newItem">${ic('plus')}أول صنف</button><button class="btn" data-a="import">${ic('xls')}من Excel</button></div></div></div>`:''}
- <button class="gbtn" data-go="charts"><span class="th lg">${ic('chart')}</span><span class="m"><b>الرسومات</b><small>الفلوس الداخلة والخارجة، المبيعات والمشتريات${role().owner?'، المكسب':''}، المصروفات، المخزون — كله برسومات</small></span>${ic('back')}</button>${role().owner?`<button class="gbtn" data-go="prt"><span class="th lg">${ic('users')}</span><span class="m"><b>الشركاء</b><small>صافي الربح بعد المصروفات ومتقسم عليكم</small></span>${ic('back')}</button>`:''}${rfqLink()?`<button class="gbtn" data-go="rfq"><span class="th lg">${ic('search')}</span><span class="m"><b>طلبات التسعير</b><small>${isMgr()?'ابعت أصناف لليوزرز يجيبوا أسعار، وقارن العروض واختار':'الأصناف اللي مطلوب منك تجيب أسعارها'}</small></span>${ic('back')}</button>`:''}
+ <button class="gbtn" data-go="charts"><span class="th lg">${ic('chart')}</span><span class="m"><b>الرسومات</b><small>الفلوس الداخلة والخارجة، المبيعات والمشتريات${role().owner?'، المكسب':''}، المصروفات، المخزون — كله برسومات</small></span>${ic('back')}</button>${role().owner?`<button class="gbtn" data-go="prt"><span class="th lg">${ic('users')}</span><span class="m"><b>الشركاء</b><small>صافي الربح بعد المصروفات ومتقسم عليكم</small></span>${ic('back')}</button>`:''}
  ${homeAlerts()}
  ${homeRfq()}
  ${(()=>{const X=insights(),pc=live('cheques').filter(c=>c.status==='pending'&&dayDiff(c.due,today())<=alertDays());return (X.n?`<button class="insb" data-go="ins"><span class="th lg">${ic('alert')}</span><span class="m"><b>التنبيهات الذكية</b><small>${[X.low.length&&X.low.length+' صنف تحت حد الطلب',X.exp.length&&X.exp.length+' صلاحية قربت',X.late.length&&X.late.length+' فاتورة متأخرة',X.loss.length&&X.loss.length+' سعر خسران',(X.dupI.length+X.dupC.length+X.dupS.length)&&'بيانات مكررة'].filter(Boolean).join(' · ')}</small></span><i class="bdg">${fmt(X.n)}</i></button>`:'')+(can('safe')&&pc.length?`<div class="panel" style="border-color:var(--wn)"><div class="ph"><h2>شيكات مستحقة قريب</h2><button class="lnk" data-go="chq">الشيكات</button></div>${pc.slice(0,5).map(chqRow).join('')}</div>`:'')})()}
