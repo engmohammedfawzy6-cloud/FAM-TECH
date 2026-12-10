@@ -1275,7 +1275,7 @@ function usersSheet(){
  if(!SY.uid||!SY.auth){toast('لازم تكون داخل بحسابك ومتصل بالنت — المزيد ← المزامنة');return}
  if(!ownerUid()){ask(`لسه محدش متسجل صاحب البرنامج. تسجّل حسابك <b class="num">${esc(SY.user)}</b> كصاحب البرنامج؟<br><br>ساعتها انت بس اللي تعدّل أساسات البرنامج وتضيف المستخدمين وتحدد صلاحياتهم.`,'أيوه، أنا صاحب البرنامج',()=>{save('meta',{...settings(),owner:{uid:SY.uid,email:SY.user}});toast('بقيت صاحب البرنامج');usersSheet()});return}
  if(!role().owner){toast('المستخدمين والصلاحيات لصاحب البرنامج بس');return}
- const draw=()=>{const L=live('users').sort((a,b)=>a.name.localeCompare(b.name,'ar'));return L.length?L.map(u=>`<button class="row" data-u="${u.id}"><span class="th">${esc((u.name||'؟').trim()[0]||'؟')}</span><span class="m"><b>${esc(u.name)}</b><small><span class="num">${esc(u.username)}</span> · ${PERMS.filter(p=>u.perms&&u.perms[p[0]]).map(p=>p[1]).join('، ')||'مشاهدة بس'}</small></span>${u.active===false?'<span class="tag er">موقوف</span>':'<span class="tag ok">شغال</span>'}</button>`).join(''):`<div class="empty">لسه مفيش مستخدمين. اعمل حساب لكل واحد شغال معاك.</div>`};
+ const draw=()=>{const L=live('users').sort((a,b)=>a.name.localeCompare(b.name,'ar'));return L.length?L.map(u=>`<button class="row" data-u="${u.id}"><span class="th">${esc((u.name||'؟').trim()[0]||'؟')}</span><span class="m"><b>${esc(u.name)}</b><small><span class="num">${esc(u.username)}</span> · ${PERMS.filter(p=>u.perms&&u.perms[p[0]]).map(p=>p[1]).join('، ')||'مشاهدة بس'}<br>${seenLine(u.id)}</small></span>${u.active===false?'<span class="tag er">موقوف</span>':'<span class="tag ok">شغال</span>'}</button>`).join(''):`<div class="empty">لسه مفيش مستخدمين. اعمل حساب لكل واحد شغال معاك.</div>`};
  const o=sheet({title:'المستخدمين والصلاحيات',wide:true,body:`
  <div class="kv"><div><small>صاحب البرنامج</small><b class="num" style="font-size:14px">${esc(settings().owner.email)}</b></div><div><small>ليك انت بس</small><b style="font-size:13px;font-weight:500">المخازن، الوحدات، البنود، بيانات الشركة، المستخدمين، إدخال Excel والنسخ الاحتياطي</b></div></div>
  <div class="panel" data-l>${draw()}</div>
@@ -1333,7 +1333,7 @@ function passSheet(){
 const LOG_KEEP=1500;
 const CL={items:'صنف',suppliers:'مورد',purchases:'فاتورة شراء',payments:'دفعة لمورد',adjust:'تسوية مخزن',custody:'عهدة',expenses:'مصروف',users:'مستخدم',warehouses:'مخزن',meta:'الإعدادات',mfg:'أمر تصنيع',safe:'حركة خزنة',customers:'عميل',sales:'فاتورة بيع',receipts:'تحصيل من عميل',loans:'سلفة',sret:'مرتجع بيع',pret:'مرتجع شراء',transfers:'تحويل بين مخازن',quotes:'عرض سعر',porders:'أمر شراء',cheques:'شيك',shifts:'وردية',rfq:'طلب تسعير',rfqr:'عرض على طلب تسعير',je:'قيد يومية',emps:'موظف',payroll:'مسير مرتبات'};
 const SECT={items:'الأصناف',adjust:'الأصناف',warehouses:'المخازن',suppliers:'الموردين',payments:'الموردين',purchases:'المشتريات',custody:'العهدة',expenses:'العهدة',users:'المستخدمين',meta:'الإعدادات',auth:'الدخول',mfg:'التصنيع',safe:'الخزنة',customers:'العملاء',sales:'المبيعات',receipts:'العملاء',loans:'العهدة',sret:'المرتجعات',pret:'المرتجعات',transfers:'المخازن',quotes:'المبيعات',porders:'المشتريات',cheques:'الشيكات',shifts:'نقطة البيع',rfq:'المشتريات',rfqr:'المشتريات',je:'الحسابات العامة',emps:'الموظفين',payroll:'المرتبات'};
-const ACTS={add:['ضاف','add','plus'],edit:['عدّل','edit','edit'],del:['مسح','del','trash'],restore:['رجّع','add','plus'],login:['دخل البرنامج','in','cloud'],logout:['خرج من البرنامج','in','cloud'],batch:['','edit','box']};
+const ACTS={add:['ضاف','add','plus'],edit:['عدّل','edit','edit'],del:['مسح','del','trash'],restore:['رجّع','add','plus'],login:['دخل البرنامج','in','cloud'],logout:['خرج من البرنامج','in','cloud'],open:['فتح البرنامج','in','cloud'],batch:['','edit','box']};
 const FL={who:'الشخص',cust:'العميل',days:'الأجل (يوم)',due:'معاد الاستحقاق',alertDays:'أيام التنبيه',acct:'الحساب',to:'لحساب',fee:'العمولة',accts:'حسابات الخزنة',partners:'الشركاء',name:'الاسم',code:'الكود',wh:'المخزن',unit:'الوحدة',buy:'سعر الشراء',sell:'سعر البيع',open:'رصيد أول المدة',min:'حد الطلب',barcode:'الباركود',sup:'المورد',notes:'ملاحظات',img:'الصورة',phone:'التليفون',address:'العنوان',no:'الرقم',date:'التاريخ',ref:'رقم فاتورة المورد',lines:'الأصناف',disc:'الخصم',paid:'المدفوع',amount:'المبلغ',item:'الصنف',qty:'الكمية',reason:'السبب',from:'من',desc:'البيان',cat:'البند',kind:'النوع',status:'الحالة',place:'المكان',serial:'المسلسل',shop:'اتشرى من',fromCust:'من العهدة',h:'العهدة مع',type:'النوع',rec:'اتصرفله',sp:'صرف',rem:'المتبقي',n:'عدد الحركات',username:'اسم الدخول',perms:'الصلاحيات',active:'الحساب شغال',company:'بيانات الشركة',units:'الوحدات',cats:'بنود المصروفات',owner:'صاحب البرنامج',od:'تاريخ الإضافة',status:'الحالة',rej:'سبب الرفض',appBy:'وافق',appAt:'وقت الموافقة',wantBom:'حفظ التركيبة',by:'طلبه',product:'المنتج',extra:'مصاريف تشغيل',cost:'التكلفة',ucost:'تكلفة الوحدة',bom:'التركيبة',parent:'مكانه (جوه مخزن)'};
 const LSKIP=['u','dv','ct','id','del','rfq','manual','wat','updCost','appAt','appBy','wantBom','by'];
 const isMob=/Mobi|Android|iPhone|iPad/i.test(navigator.userAgent);
@@ -1397,6 +1397,17 @@ function writeLog(e){
  persist('log');
  if(SY.fs&&SY.user&&!role().blocked)SY.fs.collection('fam').doc('v2').collection('log').doc(e.id).set(JSON.parse(JSON.stringify(e))).catch(()=>{});
 }
+const SEEN_GAP=30*60e3,AUTH_ACTS=['login','logout','open'];
+function seenPing(n){n=n||0;
+ if(!SY.fs||!SY.user||!SY.uid)return;
+ const r=role();if(r.owner)return;
+ if(r.blocked){if(!SY.got.users&&n<10)setTimeout(()=>seenPing(n+1),3000);return}
+ const k='fam2_seen_'+SY.uid;if(Date.now()-(+lsGet(k)||0)<SEEN_GAP)return;
+ lsSet(k,String(Date.now()));writeLog(logEntry({act:'open',col:'auth',title:''}));
+}
+function lastSeen(id){let b=null;(S.log||[]).forEach(e=>{if(e&&e.by===id&&e.t&&(!b||e.t>b.t))b=e});return b}
+function seenLine(id){const e=lastSeen(id);return e?`آخر ظهور ${ago(e.t)} · ${tm(e.t)}${e.dev?' · '+esc(e.dev):''}`:'مفيش ظهور متسجل لسه'}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')seenPing()});
 function logSave(c,prev,rec){
  if(c==='log')return;
  let act;if(!prev)act='add';else if(prev.del&&!rec.del)act='restore';else if(!prev.del&&rec.del)act='del';else act='edit';
@@ -1409,7 +1420,7 @@ function logBatch(title,col,fn){LOGQ=[];try{fn()}finally{const q=LOGQ;LOGQ=null;
  if(q.length===1)writeLog(q[0]);else if(q.length)writeLog(logEntry({act:'batch',col,title,n:q.length,list:q.slice(0,60).map(e=>`${ACTS[e.act][0]} ${colLabel(e.col)}: ${e.title}`)}))}}
 const logWho=e=>e.by===ownerUid()||(role().owner&&e.by&&(e.by===curUid()||e.by==='local'))?ownerNm():e.by&&e.by===curUid()?'انت':(byId('users',e.by)||{}).name||e.name||'مستخدم';
 function logText(e){const a=ACTS[e.act]||ACTS.edit;
- if(e.act==='login'||e.act==='logout')return `<b>${esc(logWho(e))}</b> ${a[0]}`;
+ if(e.act==='login'||e.act==='logout'||e.act==='open')return `<b>${esc(logWho(e))}</b> ${a[0]}`;
  if(e.act==='batch')return `<b>${esc(logWho(e))}</b> ${esc(e.title)} <span class="num">(${fmt(e.n)} حركة)</span>`;
  if(e.col==='meta')return `<b>${esc(logWho(e))}</b> ${a[0]} الإعدادات${e.ch&&e.ch.length?' — '+esc(e.ch.map(x=>x[0]).join('، ')):''}`;
  return `<b>${esc(logWho(e))}</b> ${a[0]} ${esc(colLabel(e.col,byId(e.col,e.rid)))} <b>«${esc(e.title)}»</b>`}
@@ -1426,15 +1437,18 @@ V.log=()=>{
  const tdL=all.filter(e=>dkey(e.t)===td);
  const people=[...new Map(all.map(e=>[e.by,logWho(e)])).entries()];
  const q=norm(UI.lq);
- const L=all.filter(e=>(!UI.lu||e.by===UI.lu)&&(!UI.la||e.act===UI.la||(UI.la==='login'&&e.act==='logout'))&&(!UI.ls||SECT[e.col]===UI.ls)&&(!q||norm(logWho(e)+' '+(e.title||'')+' '+(CL[e.col]||'')+' '+(e.ch||[]).map(x=>x.join(' ')).join(' ')+' '+(e.list||[]).join(' ')).includes(q)));
+ const L=all.filter(e=>(!UI.lu||e.by===UI.lu)&&(UI.la?(e.act===UI.la||(UI.la==='login'&&AUTH_ACTS.includes(e.act))):e.act!=='open')&&(!UI.ls||SECT[e.col]===UI.ls)&&(!q||norm(logWho(e)+' '+(e.title||'')+' '+(CL[e.col]||'')+' '+(e.ch||[]).map(x=>x.join(' ')).join(' ')+' '+(e.list||[]).join(' ')).includes(q)));
  const shown=L.slice(0,UI.ln);
  const groups=[];shown.forEach(e=>{const k=dkey(e.t);const g=groups[groups.length-1];if(g&&g.k===k)g.l.push(e);else groups.push({k,l:[e]})});
- const st=`<div class="stats"><div><small>حركات النهارده</small><b>${fmt(tdL.filter(e=>!['login','logout'].includes(e.act)).length)}</b></div><div><small>اشتغلوا النهارده</small><b>${fmt(new Set(tdL.map(e=>e.by)).size)}</b></div><div><small>اتمسح النهارده</small><b>${fmt(tdL.filter(e=>e.act==='del').length)}</b></div><div><small>آخر حركة</small><b style="font-size:17px">${all[0]?ago(all[0].t):'—'}</b></div></div>`;
+ const st=`<div class="stats"><div><small>حركات النهارده</small><b>${fmt(tdL.filter(e=>!AUTH_ACTS.includes(e.act)).length)}</b></div><div><small>فتحوا النهارده</small><b>${fmt(new Set(tdL.map(e=>e.by)).size)}</b></div><div><small>اتمسح النهارده</small><b>${fmt(tdL.filter(e=>e.act==='del').length)}</b></div><div><small>آخر حركة</small><b style="font-size:17px">${(all.find(e=>!AUTH_ACTS.includes(e.act))||0).t?ago(all.find(e=>!AUTH_ACTS.includes(e.act)).t):'—'}</b></div></div>`;
  const sects=[...new Set(Object.values(SECT))];
+ const staff=live('users').filter(u=>!u.del);
+ const seenP=staff.length?`<div class="panel"><div class="ph"><h2>آخر ظهور</h2><span class="tag">مين فتح البرنامج</span></div>${staff.map(u=>{const e=lastSeen(u.id),on=e&&dkey(e.t)===td;return `<button class="row" data-a="lu" data-id="${esc(u.id)}"><span class="th">${esc((u.name||'؟').trim()[0]||'؟')}</span><span class="m"><b>${esc(u.name)}</b><small>${seenLine(u.id)}</small></span>${on?'<span class="tag ok">فتح النهارده</span>':'<span class="tag er">مفتحش النهارده</span>'}</button>`}).join('')}</div>`:'';
  return band('سجل النشاط','كل اللي اتعمل في البرنامج، مين عمله وإمتى',st)+`<div class="wrap">
+ ${seenP}
  ${people.length>1?`<div class="chips"><button data-a="lu" data-id="" aria-pressed="${!UI.lu}">الكل</button>${people.map(([id,n])=>`<button data-a="lu" data-id="${esc(id)}" aria-pressed="${UI.lu===id}">${esc(n)}</button>`).join('')}</div>`:''}
  <div class="bar"><label class="search">${ic('search')}<input id="qLog" type="search" placeholder="دوّر باسم صنف أو مورد أو أي كلمة" value="${esc(UI.lq)}" data-in="lq" aria-label="بحث"></label></div>
- <div class="bar"><select data-in="la" aria-label="نوع الحركة" style="flex:1"><option value="">كل الحركات</option>${[['add','إضافة'],['edit','تعديل'],['del','مسح'],['restore','استرجاع'],['batch','حركات مجمّعة'],['login','دخول وخروج']].map(([k,t])=>`<option value="${k}" ${UI.la===k?'selected':''}>${t}</option>`).join('')}</select><select data-in="ls" aria-label="القسم" style="flex:1"><option value="">كل الأقسام</option>${sects.map(s=>`<option ${UI.ls===s?'selected':''}>${s}</option>`).join('')}</select></div>
+ <div class="bar"><select data-in="la" aria-label="نوع الحركة" style="flex:1"><option value="">كل الحركات</option>${[['add','إضافة'],['edit','تعديل'],['del','مسح'],['restore','استرجاع'],['batch','حركات مجمّعة'],['login','الدخول وفتح البرنامج']].map(([k,t])=>`<option value="${k}" ${UI.la===k?'selected':''}>${t}</option>`).join('')}</select><select data-in="ls" aria-label="القسم" style="flex:1"><option value="">كل الأقسام</option>${sects.map(s=>`<option ${UI.ls===s?'selected':''}>${s}</option>`).join('')}</select></div>
  ${groups.length?groups.map(g=>`<div class="panel"><div class="ph"><h2>${dayTitle(g.k)}</h2><span class="tag">${fmt(g.l.length)}</span></div>${g.l.map(logRow).join('')}</div>`).join(''):`<div class="panel"><div class="empty">${all.length?'مفيش حركات بالفلتر ده.':'<b>لسه مفيش حركات</b>من دلوقتي أي إضافة أو تعديل أو مسح في البرنامج هتتسجل هنا باسم اللي عملها والوقت.'}</div></div>`}
  <div class="btns" style="justify-content:center">${L.length>UI.ln?`<button class="btn" data-a="logMore">عرض أكتر</button>`:''}${SY.fs&&SY.user?`<button class="btn" data-a="logOlder">${ic('cloud')}هات حركات أقدم</button>`:''}${all.length?`<button class="btn" data-a="exportLog">${ic('xls')}تصدير لـ Excel</button>`:''}</div>
  </div>`;
@@ -2431,7 +2445,7 @@ async function fbInit(){
  SY.auth=firebase.auth();SY.fs=firebase.firestore();
  try{await SY.fs.enablePersistence({synchronizeTabs:true})}catch(e){}
  SY.auth.onAuthStateChanged(u=>{
-  if(u){SY.user=(u.email||'متصل').replace(UDOM,'');SY.uid=u.uid;SY.denied=false;lsSet('fam2_uid',u.uid);hideLogin();listen();if(SY.jl){SY.jl=0;writeLog(logEntry({act:'login',col:'auth',title:''}))}render()}
+  if(u){SY.user=(u.email||'متصل').replace(UDOM,'');SY.uid=u.uid;SY.denied=false;lsSet('fam2_uid',u.uid);hideLogin();listen();if(SY.jl){SY.jl=0;writeLog(logEntry({act:'login',col:'auth',title:''}));lsSet('fam2_seen_'+u.uid,String(Date.now()))}setTimeout(seenPing,4000);render()}
   else{SY.user='';SY.uid='';lsSet('fam2_uid','');SY.unsubs.forEach(x=>x());SY.unsubs=[];SY.st='off';render();let mode='';try{mode=localStorage.getItem('fam2_mode')}catch(e){}if(mode!=='local'||ownerUid())showLogin()}
  });
  return true;
