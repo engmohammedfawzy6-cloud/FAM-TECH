@@ -463,6 +463,31 @@ button.row:active{transform:scale(.99)}
 #login .brand .mark{animation:spin .8s .1s var(--ez) both}
 #login input{border-radius:7px}
 @media (prefers-reduced-motion:reduce){.ind.mv{transition:none}}
+
+/* ===== design-upgrade v1 — refine pass (Impeccable craft floor), identity kept ===== */
+/* the floating + never hides the last row */
+#main{padding-bottom:calc(var(--nav) + 96px + env(safe-area-inset-bottom,0px))}
+@media (min-width:900px){#main{padding-bottom:112px}}
+/* phone: a shorter page header, so work starts higher on the screen */
+@media (max-width:640px){
+ .band{padding:calc(10px + env(safe-area-inset-top,0px)) 14px 18px}
+ .band .top{margin-bottom:8px}
+ .band h1{font-size:21px}
+ .band p{font-size:12.5px}
+ .stats div,.stats button{padding:8px 10px}
+ .stats b{font-size:18px}
+ .stats small{font-size:12px}
+ .stats em{font-size:11px}
+ .gcv .gx.o{display:none}
+}
+/* bottom tabs: labels stay readable with 7 tabs */
+@media (max-width:420px){#tabs.t7 button{font-size:11px}}
+/* chart: first and last date labels are not cut at the edges */
+.gsc{padding-inline:16px}
+/* phone: an odd last stat fills the row instead of leaving an empty box */
+@media (max-width:639px){.stats>:last-child:nth-child(odd){grid-column:1/-1}}
+/* POS: items without a photo take less height, more items per screen */
+.pc .pi:not(:has(img)){aspect-ratio:16/9;font-size:22px}
 </style>
 </head>
 <body>
@@ -2916,11 +2941,15 @@ function gRange(){
 function svgBars(R,series,{line,h=190,stack=false}={}){
  const n=R.keys.length,W=1000,top=14,bot=24,H=h,ns=series.length||1;
  const tot=i=>stack?series.reduce((s,x)=>s+Math.max(0,x.v[i]),0):Math.max(0,...series.map(x=>Math.max(0,x.v[i])));
- const mx=Math.max(1,...R.keys.map((k,i)=>tot(i)),...(line?line.v:[0]));
- const mn=line?Math.min(0,...line.v):0;const span=mx-mn,y=v=>top+(mx-v)/span*(H-top-bot);
+ const allZero=series.every(s=>s.v.every(v=>!v))&&(!line||line.v.every(v=>!v));
+ if(allZero)return '<div class="empty">مفيش أرقام في الفترة دي.</div>';
+ const rawMx=Math.max(1,...R.keys.map((k,i)=>tot(i)),...(line?line.v:[0])),rawMn=line?Math.min(0,...line.v):0;
+ const nice=v=>{const e=Math.pow(10,Math.floor(Math.log10(v))),f=v/e;return (f<=1?1:f<=2?2:f<=2.5?2.5:f<=5?5:10)*e};
+ const tStep=Math.max(1,nice((rawMx-rawMn)/3)),mx=Math.ceil(rawMx/tStep)*tStep,mn=Math.floor(rawMn/tStep)*tStep;
+ const span=mx-mn,y=v=>top+(mx-v)/span*(H-top-bot);
  const step=W/n,bw=stack?Math.min(40,step*.7):Math.min(34,step*.78/ns);
  let g='',lab='';
- for(let t=0;t<=3;t++){const v=mn+span*t/3,yy=y(v);g+=`<line x1="0" x2="${W}" y1="${yy}" y2="${yy}" stroke="var(--ln)" stroke-dasharray="${t?'3 4':''}" vector-effect="non-scaling-stroke"/>`;lab+=`<span class="gy" style="top:${(yy-14).toFixed(1)}px">${nf(Math.round(v))}</span>`}
+ for(let t=0,v=mn;v<=mx+1e-9;t++,v=mn+t*tStep){const yy=y(v);g+=`<line x1="0" x2="${W}" y1="${yy}" y2="${yy}" stroke="var(--ln)" stroke-dasharray="${t?'3 4':''}" vector-effect="non-scaling-stroke"/>`;lab+=`<span class="gy" style="top:${(yy-14).toFixed(1)}px">${nf(Math.round(v))}</span>`}
  if(mn<0)g+=`<line x1="0" x2="${W}" y1="${y(0)}" y2="${y(0)}" stroke="var(--mu)" vector-effect="non-scaling-stroke"/>`;
  const every=Math.max(1,Math.ceil(n/(R.daily===false?8:12)));
  R.keys.forEach((k,i)=>{const x0=i*step+(step-(stack?bw:bw*ns))/2;let acc=0;
@@ -2928,7 +2957,7 @@ function svgBars(R,series,{line,h=190,stack=false}={}){
   g+=`<g data-tip="${tip}"><rect x="${i*step}" y="0" width="${step}" height="${H-bot}" fill="transparent"/>`;
   series.forEach((s,j)=>{const v=Math.max(0,s.v[i]);if(!v)return;if(stack){const y1=y(acc+v),y0=y(acc);g+=`<rect x="${x0}" y="${y1}" width="${bw}" height="${Math.max(0,y0-y1)}" fill="${s.c}"/>`;acc+=v}else g+=`<rect x="${x0+j*bw}" y="${y(v)}" width="${bw*.9}" height="${Math.max(0,y(0)-y(v))}" fill="${s.c}"/>`});
   g+='</g>';
-  if(i%every===0||n<=8)lab+=`<span class="gx" style="left:${((i*step+step/2)/W*100).toFixed(2)}%">${esc(R.lab(k))}</span>`});
+  if(i%every===0||n<=8)lab+=`<span class="gx${n>8&&(i/every)%2?' o':''}" style="left:${((i*step+step/2)/W*100).toFixed(2)}%">${esc(R.lab(k))}</span>`});
  if(line){const pts=line.v.map((v,i)=>`${(i*step+step/2).toFixed(1)},${y(v).toFixed(1)}`).join(' ');g+=`<polyline points="${pts}" fill="none" stroke="${line.c}" stroke-width="2.4" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>`;
   if(n<=40)line.v.forEach((v,i)=>{lab+=`<i class="gdot" style="left:${((i*step+step/2)/W*100).toFixed(2)}%;top:${y(v).toFixed(1)}px;background:${line.c}"></i>`})}
  const leg=[...series.map(s=>[s.n,s.c,s.v.reduce((a,b)=>a+b,0)]),...(line?[[line.n,line.c,line.sum??line.v[line.v.length-1]]]:[])];
