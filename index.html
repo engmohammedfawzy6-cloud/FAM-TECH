@@ -363,6 +363,7 @@ table.t{width:100%;border-collapse:collapse;font-size:14px}
 [data-theme=dark]{
  --nv:#1A4675;--band:#0A2744;--bandMu:#8FB0CF;--dim:#5FA4DE;
  --bg:#07111B;--sf:#0E1B29;--sf2:#132436;--ln:#1F3349;
+ --mu:#97A9BB; /* the light --mu above was overriding the dark one: grey text was too faint in dark mode */
  --grid:rgba(127,182,230,.07);--grid2:rgba(127,182,230,.03);--dot:rgba(127,182,230,.06);
 }
 body{background-image:radial-gradient(var(--dot) 1px,transparent 1.2px);background-size:22px 22px;background-attachment:fixed}
@@ -486,6 +487,8 @@ button.row:active{transform:scale(.99)}
 .gsc{padding-inline:16px}
 /* phone: an odd last stat fills the row instead of leaving an empty box */
 @media (max-width:639px){.stats>:last-child:nth-child(odd){grid-column:1/-1}}
+/* touch screens: small controls get a finger-sized hit area (visual size almost unchanged) */
+@media (pointer:coarse){.chips button{height:40px}.bsel,.chip-s{min-height:36px}.lnk{display:inline-flex;align-items:center;min-height:40px;padding-inline:4px}}
 /* POS: items without a photo take less height, more items per screen */
 .pc .pi:not(:has(img)){aspect-ratio:16/9;font-size:22px}
 </style>
