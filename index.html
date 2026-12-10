@@ -1398,16 +1398,16 @@ function writeLog(e){
  if(SY.fs&&SY.user&&!role().blocked)SY.fs.collection('fam').doc('v2').collection('log').doc(e.id).set(JSON.parse(JSON.stringify(e))).catch(()=>{});
 }
 const SEEN_GAP=30*60e3,AUTH_ACTS=['login','logout','open'];
-function seenPing(n){n=n||0;
+function seenPing(n,force){n=n||0;
  if(!SY.fs||!SY.user||!SY.uid)return;
  const r=role();if(r.owner)return;
- if(r.blocked){if(!SY.got.users&&n<10)setTimeout(()=>seenPing(n+1),3000);return}
- const k='fam2_seen_'+SY.uid;if(Date.now()-(+lsGet(k)||0)<SEEN_GAP)return;
+ if(r.blocked){if(!SY.got.users&&n<10)setTimeout(()=>seenPing(n+1,force),3000);return}
+ const k='fam2_seen_'+SY.uid,gap=Date.now()-(+lsGet(k)||0);if(gap<60e3||(!force&&gap<SEEN_GAP))return;
  lsSet(k,String(Date.now()));writeLog(logEntry({act:'open',col:'auth',title:''}));
 }
 function lastSeen(id){let b=null;(S.log||[]).forEach(e=>{if(e&&e.by===id&&e.t&&(!b||e.t>b.t))b=e});return b}
 function seenLine(id){const e=lastSeen(id);return e?`آخر ظهور ${ago(e.t)} · ${tm(e.t)}${e.dev?' · '+esc(e.dev):''}`:'مفيش ظهور متسجل لسه'}
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')seenPing()});
+let HID_AT=0;document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'){HID_AT=Date.now();return}seenPing(0,HID_AT&&Date.now()-HID_AT>3*60e3);HID_AT=0});
 function logSave(c,prev,rec){
  if(c==='log')return;
  let act;if(!prev)act='add';else if(prev.del&&!rec.del)act='restore';else if(!prev.del&&rec.del)act='del';else act='edit';
@@ -2483,7 +2483,7 @@ async function fbInit(){
  SY.auth=firebase.auth();SY.fs=firebase.firestore();
  try{await SY.fs.enablePersistence({synchronizeTabs:true})}catch(e){}
  SY.auth.onAuthStateChanged(u=>{
-  if(u){SY.user=(u.email||'متصل').replace(UDOM,'');SY.uid=u.uid;SY.denied=false;lsSet('fam2_uid',u.uid);hideLogin();listen();if(SY.jl){SY.jl=0;writeLog(logEntry({act:'login',col:'auth',title:''}));lsSet('fam2_seen_'+u.uid,String(Date.now()))}setTimeout(seenPing,4000);render()}
+  if(u){SY.user=(u.email||'متصل').replace(UDOM,'');SY.uid=u.uid;SY.denied=false;lsSet('fam2_uid',u.uid);hideLogin();listen();if(SY.jl){SY.jl=0;writeLog(logEntry({act:'login',col:'auth',title:''}));lsSet('fam2_seen_'+u.uid,String(Date.now()))}setTimeout(()=>seenPing(0,true),4000);render()}
   else{SY.user='';SY.uid='';lsSet('fam2_uid','');SY.unsubs.forEach(x=>x());SY.unsubs=[];SY.st='off';render();let mode='';try{mode=localStorage.getItem('fam2_mode')}catch(e){}if(mode!=='local'||ownerUid())showLogin()}
  });
  return true;
