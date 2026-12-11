@@ -2437,15 +2437,28 @@ function tgNotify(e){const c=tgCfg();if(!c.token||!c.chat||c.off)return;
  tgSend(text).then(ok=>{if(ok===null){const q=tgQueue();q.push(text);lsSet('fam2_tgq',JSON.stringify(q.slice(-100)))}});
 }
 addEventListener('online',()=>{tgFlush()});setTimeout(tgFlush,8000);
+/* daily backup: once a day, the owner's device sends a full backup file to the owner's Telegram chat */
+function bkReady(){return !SY.fs||!SY.user||COLS.every(c=>SY.got&&SY.got[c])}
+async function tgBackup(force){const c=tgCfg();if(!c.token||!c.chat||c.backup===false||!role().owner)return false;
+ const d=today();if(!force&&lsGet('fam2_lastbk')===d)return false;
+ if(!navigator.onLine||!bkReady())return false;
+ const o={app:'FAM Tech',v:2,at:new Date().toISOString()};COLS.forEach(k=>o[k]=S[k]);
+ const n=COLS.reduce((a,k)=>a+((S[k]||[]).length),0);
+ const fd=new FormData();fd.append('chat_id',String(c.chat));
+ fd.append('caption',`🗂 نسخة احتياطية يومية — FAM Tech\n${d} · ${n} سجل\nعشان ترجّعها: المزيد ← استرجاع نسخة احتياطية`);
+ fd.append('document',new Blob([JSON.stringify(o)],{type:'application/json'}),`FAM-Tech-backup-${d}.json`);
+ try{const r=await fetch(`https://api.telegram.org/bot${c.token}/sendDocument`,{method:'POST',body:fd});if(r.ok){lsSet('fam2_lastbk',d);return true}return false}catch(x){return false}}
+setTimeout(()=>{tgBackup()},20000);setInterval(()=>{tgBackup()},60000);
 function tgSheet(){const st=settings(),c=st.tg||{};
  const chk=(n,l,v)=>`<label class="row" style="cursor:pointer"><span class="m"><b style="font-weight:500">${l}</b></span><input type="checkbox" name="${n}" ${v?'checked':''} style="width:20px;height:20px"></label>`;
  const o=sheet({title:'إشعارات تليجرام',body:`<p class="hint">كل حركة في البرنامج توصلك رسالة على تليجرام في نفس اللحظة.</p>
  <label class="fld"><span>توكن البوت</span><input name="token" class="ltr" autocomplete="off" value="${esc(c.token||'')}" placeholder="123456:AA..."></label>
  <label class="fld"><span>رقم المحادثة (Chat ID)</span><div style="display:flex;gap:8px"><input name="chat" class="ltr" value="${esc(c.chat||'')}" style="flex:1"><button class="btn" type="button" data-find>هاته تلقائي</button></div></label>
  <p class="hint">افتح البوت بتاعك على تليجرام ودوس Start أو ابعتله أي رسالة، وبعدين دوس «هاته تلقائي».</p>
- <div class="panel" style="margin:0 0 12px">${chk('on','الإشعارات شغالة',!c.off)}${chk('opens','بلّغني لما حد يفتح البرنامج أو يدخل',c.opens!==false)}${chk('delOnly','المسح بس (من غير الإضافة والتعديل)',!!c.delOnly)}${chk('self','وكمان الحركات اللي أنا بعملها',!!c.self)}</div>`,
- foot:`<button class="btn" data-test>جرّب</button><button class="btn pri" data-ok>${ic('save')}حفظ</button>`});
- const f=n=>$(`[name=${n}]`,o.el),val=()=>({token:f('token').value.trim(),chat:f('chat').value.trim(),off:!f('on').checked,opens:f('opens').checked,delOnly:f('delOnly').checked,self:f('self').checked});
+ <div class="panel" style="margin:0 0 12px">${chk('on','الإشعارات شغالة',!c.off)}${chk('opens','بلّغني لما حد يفتح البرنامج أو يدخل',c.opens!==false)}${chk('delOnly','المسح بس (من غير الإضافة والتعديل)',!!c.delOnly)}${chk('self','وكمان الحركات اللي أنا بعملها',!!c.self)}${chk('backup','نسخة احتياطية يومية ليك',c.backup!==false)}</div>`,
+ foot:`<button class="btn" data-test>جرّب</button><button class="btn" data-bk>ابعت نسخة دلوقتي</button><button class="btn pri" data-ok>${ic('save')}حفظ</button>`});
+ const f=n=>$(`[name=${n}]`,o.el),val=()=>({token:f('token').value.trim(),chat:f('chat').value.trim(),off:!f('on').checked,opens:f('opens').checked,delOnly:f('delOnly').checked,self:f('self').checked,backup:f('backup').checked});
+ $('[data-bk]',o.el).onclick=async()=>{const v=val();if(!v.token||!v.chat){toast('حط التوكن ورقم المحادثة الأول');return}save('meta',{...settings(),tg:v},{quiet:1});toast('بيتبعت…');const ok=await tgBackup(true);toast(ok?'النسخة وصلت على تليجرام':'ماتبعتتش — اتأكد من النت والتوكن')};
  $('[data-find]',o.el).onclick=async()=>{const tk=f('token').value.trim();if(!tk){toast('حط التوكن الأول');return}
   try{const r=await fetch(`https://api.telegram.org/bot${tk}/getUpdates`).then(r=>r.json());if(!r.ok){toast('التوكن غلط');return}
    const ids=(r.result||[]).map(u=>((u.message||u.my_chat_member||{}).chat||{}).id).filter(Boolean);
