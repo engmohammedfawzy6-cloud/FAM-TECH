@@ -2478,6 +2478,7 @@ function webPub(it){const st=num((D().stock||{})[it.id]),w=byId('warehouses',it.
 async function webSync(){if(!SY.fs||!SY.user||!role().owner||!navigator.onLine||!bkReady())return 0;
  let H={};try{H=JSON.parse(lsGet('fam2_webh')||'{}')}catch(x){}
  const want={};live('items').filter(it=>it.web).forEach(it=>{const p=webPub(it);want[it.id]=[p,hashStr(JSON.stringify(p))]});
+ {const co=settings().company||{},wa=String(settings().webWa||co.phone||'').replace(/[^\d]/g,'');if(wa){const sp={name:'Plastix',wa};want._store=[sp,hashStr(JSON.stringify(sp))]}}
  const col=SY.fs.collection('fam').doc('v2').collection('catalog');let n=0;WEB_ERR='';
  for(const id in want)if(H[id]!==want[id][1]){try{await col.doc(id).set(want[id][0]);H[id]=want[id][1];n++}catch(e){WEB_ERR=e.code||e.message||'err';break}}
  if(!WEB_ERR)for(const id in H)if(!want[id]){try{await col.doc(id).delete();delete H[id];n++}catch(e){WEB_ERR=e.code||e.message||'err';break}}
