@@ -578,7 +578,7 @@ const ic=(n,c='')=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" s
 /* =========================================================
    Data
    ========================================================= */
-const COLS=['meta','warehouses','items','suppliers','purchases','payments','adjust','custody','expenses','users','log','mfg','safe','customers','sales','receipts','loans','sret','pret','transfers','quotes','porders','cheques','shifts','rfq','rfqr','je','emps','payroll'];
+const COLS=['meta','warehouses','items','suppliers','purchases','payments','adjust','custody','expenses','users','log','mfg','safe','customers','sales','receipts','loans','sret','pret','transfers','quotes','porders','cheques','shifts','rfq','rfqr','je','emps','payroll','weborders'];
 const S={};COLS.forEach(c=>S[c]=[]);
 const live=c=>S[c].filter(r=>!r.del);
 const byId=(c,id)=>S[c].find(r=>r.id===id);
@@ -975,6 +975,7 @@ V.more=()=>{
  </div>
  <div class="panel"><div class="ph"><h2>الحسابات</h2></div>${row('alertsSet','alert','تنبيهات التحصيل والسداد','نبّهني قبل المعاد بـ '+alertDays()+' يوم')}${row('dueTab','hist','مواعيد الاستحقاق','كل اللي ليك واللي عليك بمواعيده')}</div>
  ${can('safe')?`<div class="panel"><div class="ph"><h2>الخزنة</h2></div>${row('openSafe','safe','الخزنة','كاش وفودافون كاش وانستاباي')}${R.owner?row('accts','adj','حسابات الخزنة','الأسماء وأرصدة البداية'):''}${row('exportSafe','xls','تصدير الخزنة لـ Excel','الأرصدة وكل الحركة')}</div>`:''}
+ ${can('sales')?`<div class="panel"><div class="ph"><h2>متجر Plastix</h2></div>${row('webOrders','cart','طلبات المتجر',webNewCount()?webNewCount()+' طلب جديد مستني رد':'الطلبات اللي جاية من الموقع')}${R.owner?row('webInfo','shop','الأصناف اللي ظاهرة في المتجر',live('items').filter(x=>x.web).length+' صنف'):''}</div>`:''}
  <div class="panel"><div class="ph"><h2>Excel والنسخ الاحتياطي</h2></div>
   ${R.owner?row('import','xls','إدخال أصناف من Excel','نزّل الملف الجاهز واملاه وارفعه'):''}
   ${row('exportItems','xls','تصدير المخزون لـ Excel','كل الأصناف بالكميات والأسعار')}
@@ -985,7 +986,7 @@ V.more=()=>{
   ${row('sync','cloud','المزامنة',SY.user?'متصل: '+esc(SY.user):'شغال على الجهاز ده بس')}
   <div class="row"><span>${ic(th==='dark'?'moon':'sun')}</span><span class="m"><b>المظهر</b></span><select style="width:auto" data-in="theme" aria-label="المظهر"><option value="auto" ${th==='auto'?'selected':''}>حسب الجهاز</option><option value="light" ${th==='light'?'selected':''}>فاتح</option><option value="dark" ${th==='dark'?'selected':''}>غامق</option></select></div>
  </div>
- <p class="hint" style="text-align:center">FAM Tech 2.3 · المخزون والمبيعات والمشتريات والعهدة والخزنة ونقطة البيع</p>
+ <p class="hint" style="text-align:center">FAM Tech 2.4 · المخزون والمبيعات والمشتريات والعهدة والخزنة ونقطة البيع</p>
  </div>`;
 };
 
@@ -1223,9 +1224,9 @@ async function exportExp(){const X=await XL();const M=UI.em;
    ========================================================= */
 const UDOM='@fam-tech.app';
 const PERMS=[['items','الأصناف والجرد','إضافة وتعديل الأصناف وجرد المخزن'],['purchases','فواتير الشراء','تسجيل وتعديل فواتير الشراء'],['suppliers','الموردين والدفعات','إضافة موردين وتسجيل دفعات ليهم'],['expenses','المصروفات والأصول','تسجيل مصروفات وأصول ثابتة'],['custody','العهد والسلف','صرف عهدة وتسوية وتسجيل السلف'],['mfg','التصنيع','أوامر تصنيع بتسحب خامات من المخزن'],['sales','المبيعات والعملاء','فواتير بيع وعملاء وتحصيل منهم'],['safe','الخزنة','يشوف أرصدة الخزنة ويسجل فلوس داخلة وخارجة وتحويلات'],['del','المسح','يقدر يمسح حاجات اتسجلت']];
-const CPERM={items:'items',adjust:'items',purchases:'purchases',suppliers:'suppliers',payments:'suppliers',custody:'custody',expenses:'expenses',mfg:'mfg',safe:'safe',customers:'sales',sales:'sales',receipts:'sales',loans:'custody',sret:'sales',quotes:'sales',shifts:'sales',pret:'purchases',porders:'purchases',transfers:'items',cheques:'safe',rfq:'purchases'};
+const CPERM={items:'items',adjust:'items',purchases:'purchases',suppliers:'suppliers',payments:'suppliers',custody:'custody',expenses:'expenses',mfg:'mfg',safe:'safe',customers:'sales',sales:'sales',receipts:'sales',loans:'custody',sret:'sales',quotes:'sales',shifts:'sales',pret:'purchases',porders:'purchases',transfers:'items',cheques:'safe',rfq:'purchases',weborders:'sales'};
 const OWNER_ACTS=['openGl','openHr','openRep','newJe','coaNew','glPrint','newEmp','viewEmp','newRun','viewRun','closeMonth','reopenMonth','repPrint','repXls','openPrt','prtSet','prtPrint','profitSheet','accts','whs','company','tg','units','cats','import','restore','backup'];
-const ACT_PERM={newMfg:'mfg',bomNew:'mfg',settleCust:'custody',newItem:'items',stockCount:'items',newPur:'purchases',newSup:'suppliers',newExp:'expenses',newAsset:'expenses',newCust:'custody',newSale:'sales',newCli:'sales',newLoan:'custody',payLoan:'custody',safeIn:'safe',safeOut:'safe',safeTr:'safe',openSafe:'safe',exportSafe:'safe',openPos:'sales',newSRet:'sales',newQuote:'sales',newPRet:'purchases',newPO:'purchases',newTr:'items',trList:'items',openChq:'safe',newChq:'safe',shiftOpen:'sales',shiftClose:'sales',posPay:'sales',poFromLow:'purchases',newRfq:'purchases'};
+const ACT_PERM={newMfg:'mfg',bomNew:'mfg',settleCust:'custody',newItem:'items',stockCount:'items',newPur:'purchases',newSup:'suppliers',newExp:'expenses',newAsset:'expenses',newCust:'custody',newSale:'sales',newCli:'sales',newLoan:'custody',payLoan:'custody',safeIn:'safe',safeOut:'safe',safeTr:'safe',openSafe:'safe',exportSafe:'safe',openPos:'sales',newSRet:'sales',newQuote:'sales',webOrders:'sales',newPRet:'purchases',newPO:'purchases',newTr:'items',trList:'items',openChq:'safe',newChq:'safe',shiftOpen:'sales',shiftClose:'sales',posPay:'sales',poFromLow:'purchases',newRfq:'purchases'};
 const lsGet=k=>{try{return localStorage.getItem(k)||''}catch(e){return''}};
 const lsSet=(k,v)=>{try{v?localStorage.setItem(k,v):localStorage.removeItem(k)}catch(e){}};
 const ownerUid=()=>(settings().owner||{}).uid||'';
@@ -1273,7 +1274,19 @@ service cloud.firestore {
         || (col == 'transfers' && can('items'))
         || (col == 'cheques' && can('safe'))
         || (col == 'rfq' && can('purchases'))
+        || (col == 'weborders' && can('sales'))
         || (col == 'mfg' && can('mfg') && request.resource.data.get('status', '') == 'pending' && (resource == null || resource.data.get('status', '') in ['pending', 'rejected']));
+    }
+    match /fam/v2/catalog/{doc} {
+      allow read: if true;
+    }
+    match /fam/v2/weborders/{doc} {
+      allow create: if request.resource.data.keys().hasOnly(['id', 't', 'name', 'phone', 'area', 'method', 'items', 'notes', 'status', 'total', 'src'])
+        && request.resource.data.id == doc && request.resource.data.status == 'new'
+        && request.resource.data.name is string && request.resource.data.name.size() <= 80
+        && request.resource.data.phone is string && request.resource.data.phone.size() >= 8 && request.resource.data.phone.size() <= 20
+        && request.resource.data.items is list && request.resource.data.items.size() >= 1 && request.resource.data.items.size() <= 60
+        && (!('notes' in request.resource.data) || (request.resource.data.notes is string && request.resource.data.notes.size() <= 1000));
     }
     match /fam/v2/log/{doc} {
       allow create: if member() && request.resource.data.by == request.auth.uid;
@@ -1682,6 +1695,8 @@ function itemForm(id,{preset={},onSaved}={}){
  <p class="hint" data-bc></p>
  <label class="fld"><span>المورد المعتاد</span>${supField(it.sup,'—')}</label>
  <label class="fld"><span>ملاحظات</span><textarea name="notes" placeholder="المقاس، الماركة، مكانه على الرف…">${esc(it.notes)}</textarea></label>
+ ${role().owner?`<div class="panel" style="margin:0 0 12px"><label class="row" style="cursor:pointer"><span class="m"><b style="font-weight:500">يظهر في متجر Plastix</b><small>الاسم والصورة وسعر البيع وحالة التوفر بس. سعر الشرا والكمية بالظبط مابيظهروش</small></span><input type="checkbox" name="web" ${it.web?'checked':''} style="width:20px;height:20px"></label></div>
+ <label class="fld" data-webd ${it.web?'':'hidden'}><span>وصف للعميل في المتجر</span><textarea name="webDesc" placeholder="المقاس، القدرة، يركب على أنهي مكن…">${esc(it.webDesc||'')}</textarea></label>`:''}
  <p class="hint">الكود الداخلي: <b class="num">${it.code}</b></p>`,
  foot:isNew&&!onSaved?`<button class="btn" data-save="again">حفظ وإضافة غيره</button><button class="btn pri" data-save="1">${ic('save')}حفظ</button>`:`<button class="btn pri" data-save="1">${ic('save')}حفظ</button>`});
  const f=n=>$(`[name=${n}]`,o.el);
@@ -1693,6 +1708,7 @@ function itemForm(id,{preset={},onSaved}={}){
  const prof=()=>{const b=num(f('buy').value),s=num(f('sell').value),h=$('[data-profit]',o.el);if(b&&s&&role().owner){const p=s-b;h.className='hint '+(p<0?'er':'ok');h.innerHTML=`ربح القطعة ${fmt(p)} ج.م (${fmt(b?p/b*100:0)}٪)`}else h.textContent=''};
  const bcChk=()=>{const v=f('barcode').value.trim(),h=$('[data-bc]',o.el);const d=v&&live('items').find(x=>x.barcode===v&&x.id!==it.id);h.className='hint'+(d?' er':'');h.textContent=d?`الباركود ده متسجل على "${d.name}"`:''};
  f('buy').oninput=prof;f('sell').oninput=prof;prof();f('barcode').oninput=bcChk;
+ if(f('web'))f('web').onchange=()=>{$('[data-webd]',o.el).hidden=!f('web').checked};
  f('barcode').onkeydown=e=>{if(e.key==='Enter')e.preventDefault()};
  $('[data-scan]',o.el).onclick=()=>scan(c=>{f('barcode').value=c;bcChk()});
  wireSup(o.el,'—');
@@ -1705,6 +1721,7 @@ function itemForm(id,{preset={},onSaved}={}){
   const bc=f('barcode').value.trim();if(bc&&live('items').some(x=>x.barcode===bc&&x.id!==it.id)){toast('الباركود ده متسجل على صنف تاني');return}
   const go2=()=>{
    Object.assign(it,{name,wh:f('wh').value,unit:f('unit').value,buy:num(f('buy').value),sell:num(f('sell').value),whole:num(f('whole').value),open:num(f('open').value),min:num(f('min').value),barcode:bc||it.barcode||newBarcode(),sup:f('sup').value,notes:f('notes').value.trim()});
+   if(f('web')){it.web=f('web').checked?1:0;it.webDesc=f('webDesc').value.trim()}
    if(!it.od)it.od=today();
    save('items',it);
    toast(isNew?'اتضاف "'+esc(name)+'"':'اتحفظ');
@@ -2449,6 +2466,57 @@ async function tgBackup(force){const c=tgCfg();if(!c.token||!c.chat||c.backup===
  fd.append('document',new Blob([JSON.stringify(o)],{type:'application/json'}),`FAM-Tech-backup-${d}.json`);
  try{const r=await fetch(`https://api.telegram.org/bot${c.token}/sendDocument`,{method:'POST',body:fd});if(r.ok){lsSet('fam2_lastbk',d);return true}return false}catch(x){return false}}
 setTimeout(()=>{tgBackup()},20000);setInterval(()=>{tgBackup()},60000);
+
+/* ===== متجر Plastix =====
+   1) catalog: the owner's device publishes the items marked «يظهر في المتجر» to fam/v2/catalog (public read).
+      Only public fields go out: name, photo, sell price, availability — never buy price or exact quantity.
+   2) weborders: the store writes customer orders to fam/v2/weborders; they show here under المزيد ← طلبات المتجر. */
+let WEB_ERR='';
+const hashStr=s=>{let h=5381;for(let i=0;i<s.length;i++)h=(h*33+s.charCodeAt(i))|0;return(h>>>0).toString(36)+':'+s.length};
+function webPub(it){const st=num((D().stock||{})[it.id]),w=byId('warehouses',it.wh);
+ return{id:it.id,name:it.name,code:String(it.code||''),cat:w?w.name:'',unit:it.unit||'',price:num(it.sell)||0,stock:st>0?(num(it.min)&&st<=num(it.min)?'low':'in'):'order',img:it.img||'',desc:it.webDesc||''}}
+async function webSync(){if(!SY.fs||!SY.user||!role().owner||!navigator.onLine||!bkReady())return 0;
+ let H={};try{H=JSON.parse(lsGet('fam2_webh')||'{}')}catch(x){}
+ const want={};live('items').filter(it=>it.web).forEach(it=>{const p=webPub(it);want[it.id]=[p,hashStr(JSON.stringify(p))]});
+ const col=SY.fs.collection('fam').doc('v2').collection('catalog');let n=0;WEB_ERR='';
+ for(const id in want)if(H[id]!==want[id][1]){try{await col.doc(id).set(want[id][0]);H[id]=want[id][1];n++}catch(e){WEB_ERR=e.code||e.message||'err';break}}
+ if(!WEB_ERR)for(const id in H)if(!want[id]){try{await col.doc(id).delete();delete H[id];n++}catch(e){WEB_ERR=e.code||e.message||'err';break}}
+ lsSet('fam2_webh',JSON.stringify(H));return n}
+setTimeout(()=>{webSync()},30000);setInterval(()=>{webSync()},120000);
+const webNewCount=()=>live('weborders').filter(w=>w.status==='new').length;
+const WOST={new:['جديد','wn'],quoted:['اتعمله عرض سعر','ok'],done:['اتعامل','ok'],cancel:['اتلغى','']};
+const WOM={whatsapp:'طلب على واتساب',cod:'دفع عند الاستلام',quote:'طلب عرض سعر',online:'دفع أونلاين',custom:'طلب تصنيع'};
+/* new orders reach the owner on Telegram while FAM Tech is open on one of the owner's devices */
+function webNotify(){if(!role().owner)return;let seen={};try{seen=JSON.parse(lsGet('fam2_wseen')||'{}')}catch(x){}
+ const fresh=live('weborders').filter(w=>w.status==='new'&&!seen[w.id]);if(!fresh.length)return;
+ fresh.forEach(w=>{seen[w.id]=1;const c=tgCfg();if(c.token&&c.chat&&!c.off)tgSend(`🛒 طلب جديد من متجر Plastix\n${w.name||''} · ${w.phone||''}${w.area?' · '+w.area:''}\n${(w.items||[]).slice(0,8).map(l=>'• '+l.name+' × '+fmt(l.qty)).join('\n')}\n${WOM[w.method]||''}`)});
+ lsSet('fam2_wseen',JSON.stringify(seen));toast(fresh.length===1?'طلب جديد من متجر Plastix':fresh.length+' طلبات جديدة من متجر Plastix')}
+setInterval(()=>{try{webNotify()}catch(x){}},20000);
+function webOrderToQuote(w){
+ let cust=live('customers').find(c=>c.phone&&w.phone&&c.phone.replace(/\D/g,'').slice(-10)===String(w.phone).replace(/\D/g,'').slice(-10));
+ if(!cust){cust={id:uid(),name:w.name||w.phone,phone:w.phone||'',address:w.area||'',open:0,days:'',notes:'اتضاف من متجر Plastix'};save('customers',cust,{quiet:1})}
+ const lines=(w.items||[]).map(l=>{const it=byId('items',l.id);return it?{item:it.id,qty:num(l.qty)||1,price:num(it.sell)}:null}).filter(Boolean);
+ const miss=(w.items||[]).filter(l=>!byId('items',l.id)).map(l=>l.name+' × '+l.qty);
+ const notes=['طلب من متجر Plastix',WOM[w.method]||'',miss.length?'أصناف مش في المخزن: '+miss.join('، '):'',w.notes||''].filter(Boolean).join(' · ');
+ qForm('quotes',null,{party:cust.id,lines,notes,onSaved:()=>{save('weborders',{...w,status:'quoted'},{quiet:1});render()}})}
+function webOrders(){const o=sheet({title:'طلبات متجر Plastix',wide:true,body:'<div data-l></div>'});
+ const draw=()=>{const L=live('weborders').slice().sort((a,b)=>(b.t||0)-(a.t||0));
+  $('[data-l]',o.el).innerHTML=L.length?L.map(w=>{const s=WOST[w.status]||WOST.new,ph=String(w.phone||'').replace(/\D/g,'');
+   return`<div class="panel" style="margin:0 0 12px;padding:12px 14px"><div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline"><b>${esc(w.name||'عميل')}</b><span class="tag ${s[1]}">${s[0]}</span></div>
+   <small class="hint" style="display:block">${esc(WOM[w.method]||'')} · <span class="num ltr">${esc(w.phone||'')}</span>${w.area?' · '+esc(w.area):''} · ${w.t?dshow(new Date(w.t).toISOString().slice(0,10))+' '+tm(w.t):''}</small>
+   <ul style="margin:8px 0;padding-inline-start:18px">${(w.items||[]).map(l=>`<li>${esc(l.name)} × <span class="num">${fmt(l.qty)}</span>${l.price?` · <span class="num">${fmt(l.price)}</span> ج.م`:''}</li>`).join('')}</ul>
+   ${w.notes?`<p class="hint">${esc(w.notes)}</p>`:''}
+   <div style="display:flex;gap:8px;flex-wrap:wrap">${ph?`<a class="btn sm" style="text-decoration:none" href="https://wa.me/${ph.startsWith('0')?'2'+ph:ph}" target="_blank" rel="noopener">واتساب</a><a class="btn sm" style="text-decoration:none" href="tel:${ph}">اتصل</a>`:''}
+   ${w.status==='new'?`<button class="btn sm pri" data-q="${w.id}">اعمله عرض سعر</button><button class="btn sm" data-d="${w.id}">اتعامل</button><button class="btn sm" data-c="${w.id}">لغي</button>`:''}</div></div>`}).join(''):'<div class="empty">لسه مفيش طلبات من المتجر. أول ما عميل يطلب من Plastix هيظهر هنا، ويوصلك على تليجرام.</div>'};
+ o.refresh=draw;draw();
+ $('[data-l]',o.el).onclick=e=>{const b=e.target.closest('[data-q],[data-d],[data-c]');if(!b)return;const w=byId('weborders',b.dataset.q||b.dataset.d||b.dataset.c);if(!w)return;
+  if(b.dataset.q){webOrderToQuote(w);return}
+  save('weborders',{...w,status:b.dataset.d?'done':'cancel'},{quiet:1});draw()}}
+function webInfo(){const L=live('items').filter(x=>x.web);
+ const o=sheet({title:'الأصناف اللي ظاهرة في المتجر',body:`<p class="hint">علشان صنف يظهر في Plastix: افتح الصنف وعلّم «يظهر في متجر Plastix». المتجر بيتحدّث لوحده كل دقيقتين وإنت فاتح البرنامج${WEB_ERR?` — <b class="er">آخر مزامنة فشلت (${esc(WEB_ERR)}): حدّث قواعد Firebase من الإعدادات</b>`:''}.</p>
+ <div class="panel" style="margin:0">${L.length?L.map(it=>{const p=webPub(it);return`<div class="row"><span class="m"><b>${esc(it.name)}</b><small>${p.price?fmt(p.price)+' ج.م':'السعر بالطلب'} · ${p.stock==='in'?'متاح':p.stock==='low'?'كمية قليلة':'بالطلب'}</small></span></div>`}).join(''):'<div class="empty">مفيش أصناف معلّمة لسه.</div>'}</div>`,
+ foot:`<button class="btn pri" data-s>حدّث المتجر دلوقتي</button>`});
+ $('[data-s]',o.el).onclick=async()=>{toast('بيتحدّث…');const n=await webSync();toast(WEB_ERR?'ماتحدّثش — حدّث قواعد Firebase':n?`اتحدّث ${n} صنف`:'المتجر متحدّث')}}
 function tgSheet(){const st=settings(),c=st.tg||{};
  const chk=(n,l,v)=>`<label class="row" style="cursor:pointer"><span class="m"><b style="font-weight:500">${l}</b></span><input type="checkbox" name="${n}" ${v?'checked':''} style="width:20px;height:20px"></label>`;
  const o=sheet({title:'إشعارات تليجرام',body:`<p class="hint">كل حركة في البرنامج توصلك رسالة على تليجرام في نفس اللحظة.</p>
@@ -3059,7 +3127,7 @@ V.charts=()=>{
 document.addEventListener('click',e=>{const t=e.target.closest('[data-tip]');if(t&&t.closest('#main,.sh')&&!e.target.closest('[data-a],[data-go]'))toast(t.dataset.tip)});
 
 /* =========================================================
-   FAM Tech 2.3 — طلبات التسعير: تبعت الأصناف لليوزرز، كل واحد يسجّل عرض سعر، وانت تختار
+   FAM Tech 2.4 — طلبات التسعير: تبعت الأصناف لليوزرز، كل واحد يسجّل عرض سعر، وانت تختار
    ========================================================= */
 const RFQS={open:['مستني العروض','wn'],won:['اتختار عرض','ok'],lost:['اتلغى','er']};
 const isMgr=()=>can('purchases');
@@ -3281,7 +3349,7 @@ const A={
  newItem:()=>itemForm(null),viewItem:d=>viewItem(d.id),newPur:()=>purForm(null),viewPur:d=>viewPur(d.id),
  newSup:()=>supForm(null),viewSup:d=>viewSup(d.id),wh:d=>{UI.wh=d.id;UI.wall=false;UI.q='';render();scrollTo(0,0)},wall:()=>{UI.wall=true;UI.wh='';render()},
  scanFind:()=>scan(c=>{const h=findByCode(c);if(h)viewItem(h.id);else ask(`الباركود <b class="num">${esc(c)}</b> مش متسجل. تضيفه كصنف جديد؟`,'ضيف صنف',()=>itemForm(null,{preset:{barcode:c}}))}),
- import:importSheet,exportItems,backup,restore,whs:whsSheet,stockCount,labels:labelsSheet,company:companySheet,units:unitsSheet,tg:tgSheet,sync:syncSheet,
+ webOrders,webInfo,import:importSheet,exportItems,backup,restore,whs:whsSheet,stockCount,labels:labelsSheet,company:companySheet,units:unitsSheet,tg:tgSheet,sync:syncSheet,
  newExp:()=>expForm(null),newAsset:()=>expForm(null),viewExp:d=>viewExp(d.id),newCust:()=>custForm(null),viewCust:d=>custForm(d.id),
  etab:d=>{UI.et=d.id;render()},ecat:d=>{UI.ecat=d.id;if(d.id)UI.et='mov';render()},printCust,exportExp,cats:catsSheet,
  users:usersSheet,logout,openMfg:()=>go('mfg'),newMfg:()=>mfgForm(null),viewMfg:d=>viewMfg(d.id),mtab:d=>{UI.mt=d.id;render()},bomEdit:d=>bomEdit(d.id),bomNew:()=>itemPicker(it=>bomEdit(it.id)),settleCust:()=>settleForm(),eh:d=>{UI.eh=d.id;render()},viewSettle:d=>viewSettle(d.id),quick:()=>quickSheet(),openLog:()=>go('log'),viewLog:d=>viewLog(d.id),lu:d=>{UI.lu=d.id;UI.ln=150;render()},logMore:()=>{UI.ln+=150;render()},logOlder,exportLog,
