@@ -1442,7 +1442,8 @@ function writeLog(e){
 const SEEN_GAP=30*60e3,AUTH_ACTS=['login','logout','open'];
 function seenPing(n,force){n=n||0;
  if(!SY.fs||!SY.user||!SY.uid)return;
- const r=role();if(r.owner)return;
+ const r=role();
+ if(r.owner){if(!SY.got||!SY.got.meta){if(n<10)setTimeout(()=>seenPing(n+1,force),3000);return}if(!tgCfg().self)return}
  if(r.blocked){if(!SY.got.users&&n<10)setTimeout(()=>seenPing(n+1,force),3000);return}
  const k='fam2_seen_'+SY.uid,gap=Date.now()-(+lsGet(k)||0);if(gap<60e3||(!force&&gap<SEEN_GAP))return;
  lsSet(k,String(Date.now()));writeLog(logEntry({act:'open',col:'auth',title:''}));
