@@ -1282,7 +1282,8 @@ service cloud.firestore {
     }
     match /fam/v2/weborders/{doc} {
       allow create: if request.resource.data.keys().hasOnly(['id', 't', 'name', 'phone', 'area', 'method', 'items', 'notes', 'status', 'total', 'src'])
-        && request.resource.data.id == doc && request.resource.data.status == 'new'
+        && request.resource.data.id == doc && doc.matches('^W[a-z0-9]{6,30}$') && request.resource.data.status == 'new'
+        && request.resource.data.method in ['cod', 'online', 'whatsapp', 'quote', 'custom']
         && request.resource.data.name is string && request.resource.data.name.size() <= 80
         && request.resource.data.phone is string && request.resource.data.phone.size() >= 8 && request.resource.data.phone.size() <= 20
         && request.resource.data.items is list && request.resource.data.items.size() >= 1 && request.resource.data.items.size() <= 60
@@ -2473,11 +2474,12 @@ setTimeout(()=>{tgBackup()},20000);setInterval(()=>{tgBackup()},60000);
    2) weborders: the store writes customer orders to fam/v2/weborders; they show here under المزيد ← طلبات المتجر. */
 let WEB_ERR='';
 const hashStr=s=>{let h=5381;for(let i=0;i<s.length;i++)h=(h*33+s.charCodeAt(i))|0;return(h>>>0).toString(36)+':'+s.length};
+const WEB_ID=/^[A-Za-z0-9_-]{1,40}$/,WEB_IMG=/^(data:image\/(png|jpe?g|webp|gif);base64,[A-Za-z0-9+\/=]+|https:\/\/[^"'<>\s]+)$/;
 function webPub(it){const st=num((D().stock||{})[it.id]),w=byId('warehouses',it.wh);
- return{id:it.id,name:it.name,code:String(it.code||''),cat:w?w.name:'',unit:it.unit||'',price:num(it.sell)||0,stock:st>0?(num(it.min)&&st<=num(it.min)?'low':'in'):'order',img:it.img||'',desc:it.webDesc||''}}
+ return{id:it.id,name:it.name,code:String(it.code||''),cat:w?w.name:'',unit:it.unit||'',price:num(it.sell)||0,stock:st>0?(num(it.min)&&st<=num(it.min)?'low':'in'):'order',img:WEB_IMG.test(it.img||'')?it.img:'',desc:String(it.webDesc||'').slice(0,600)}}
 async function webSync(){if(!SY.fs||!SY.user||!role().owner||!navigator.onLine||!bkReady())return 0;
  let H={};try{H=JSON.parse(lsGet('fam2_webh')||'{}')}catch(x){}
- const want={};live('items').filter(it=>it.web).forEach(it=>{const p=webPub(it);want[it.id]=[p,hashStr(JSON.stringify(p))]});
+ const want={};live('items').filter(it=>it.web&&WEB_ID.test(it.id)).forEach(it=>{const p=webPub(it);want[it.id]=[p,hashStr(JSON.stringify(p))]});
  {const co=settings().company||{},wa=String(settings().webWa||co.phone||'').replace(/[^\d]/g,'');if(wa){const sp={name:'Plastix',wa};want._store=[sp,hashStr(JSON.stringify(sp))]}}
  const col=SY.fs.collection('fam').doc('v2').collection('catalog');let n=0;WEB_ERR='';
  for(const id in want)if(H[id]!==want[id][1]){try{await col.doc(id).set(want[id][0]);H[id]=want[id][1];n++}catch(e){WEB_ERR=e.code||e.message||'err';break}}
@@ -2508,7 +2510,7 @@ function webOrders(){const o=sheet({title:'طلبات متجر Plastix',wide:tru
    <ul style="margin:8px 0;padding-inline-start:18px">${(w.items||[]).map(l=>`<li>${esc(l.name)} × <span class="num">${fmt(l.qty)}</span>${l.price?` · <span class="num">${fmt(l.price)}</span> ج.م`:''}</li>`).join('')}</ul>
    ${w.notes?`<p class="hint">${esc(w.notes)}</p>`:''}
    <div style="display:flex;gap:8px;flex-wrap:wrap">${ph?`<a class="btn sm" style="text-decoration:none" href="https://wa.me/${ph.startsWith('0')?'2'+ph:ph}" target="_blank" rel="noopener">واتساب</a><a class="btn sm" style="text-decoration:none" href="tel:${ph}">اتصل</a>`:''}
-   ${w.status==='new'?`<button class="btn sm pri" data-q="${w.id}">اعمله عرض سعر</button><button class="btn sm" data-d="${w.id}">اتعامل</button><button class="btn sm" data-c="${w.id}">لغي</button>`:''}</div></div>`}).join(''):'<div class="empty">لسه مفيش طلبات من المتجر. أول ما عميل يطلب من Plastix هيظهر هنا، ويوصلك على تليجرام.</div>'};
+   ${w.status==='new'?`<button class="btn sm pri" data-q="${esc(w.id)}">اعمله عرض سعر</button><button class="btn sm" data-d="${esc(w.id)}">اتعامل</button><button class="btn sm" data-c="${esc(w.id)}">لغي</button>`:''}</div></div>`}).join(''):'<div class="empty">لسه مفيش طلبات من المتجر. أول ما عميل يطلب من Plastix هيظهر هنا، ويوصلك على تليجرام.</div>'};
  o.refresh=draw;draw();
  $('[data-l]',o.el).onclick=e=>{const b=e.target.closest('[data-q],[data-d],[data-c]');if(!b)return;const w=byId('weborders',b.dataset.q||b.dataset.d||b.dataset.c);if(!w)return;
   if(b.dataset.q){webOrderToQuote(w);return}
