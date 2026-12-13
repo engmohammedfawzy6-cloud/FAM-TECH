@@ -578,7 +578,7 @@ const ic=(n,c='')=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" s
 /* =========================================================
    Data
    ========================================================= */
-const COLS=['meta','warehouses','items','suppliers','purchases','payments','adjust','custody','expenses','users','log','mfg','safe','customers','sales','receipts','loans','sret','pret','transfers','quotes','porders','cheques','shifts','rfq','rfqr','je','emps','payroll','weborders'];
+const COLS=['meta','priv','warehouses','items','suppliers','purchases','payments','adjust','custody','expenses','users','log','mfg','safe','customers','sales','receipts','loans','sret','pret','transfers','quotes','porders','cheques','shifts','rfq','rfqr','je','emps','payroll','weborders'];
 const S={};COLS.forEach(c=>S[c]=[]);
 const live=c=>S[c].filter(r=>!r.del);
 const byId=(c,id)=>S[c].find(r=>r.id===id);
@@ -597,11 +597,13 @@ function persist(c){clearTimeout(ptimers[c]);ptimers[c]=setTimeout(()=>IDB.set(c
 function save(c,rec,opts={}){
  if(!canWrite(c,rec))deny();
  closeGuard(c,rec,S[c].find(x=>x.id===rec.id));
- rec.u=opts.u||Date.now();rec.dv=DEV;
  const i=S[c].findIndex(x=>x.id===rec.id);const prev=i<0?null:S[c][i];
+ rec.u=opts.u||Math.max(Date.now(),num(prev&&prev.u)+1);rec.dv=DEV;
  if(i<0)S[c].push(rec);else S[c][i]=rec;
- if(!opts.nolog)try{logSave(c,prev,rec)}catch(e){}
- bump();persist(c);push(c,rec);
+ /* the server only accepts a staff change that comes with its own entry in the activity log */
+ let logged=false;if(!opts.nolog||!role().owner)try{logged=logSave(c,prev,rec)}catch(e){}
+ bump();persist(c);
+ if(LOGQ)LOGQ.pend.set(c+'|'+rec.id,[c,rec,logged]);else if(logged||role().owner)push(c,rec);
  if(c==='expenses'&&!opts.nofa)try{faSync(rec)}catch(e){}
  if(!opts.quiet)render();
  return rec;
@@ -833,7 +835,7 @@ V.home=()=>{
   can('safe')?cell('الكاش',C.cash,'openSafe',C.parts.length>1?C.parts.map(x=>esc(x[0])+' '+nf(x[1])).join(' · '):''):'',
   ...['vf','ip'].map(k=>{if(!can('safe'))return'';const S=kindSplit(k);return cell(k==='vf'?'فودافون كاش':'انستاباي',S.tot,'openSafe',S.parts.length>1?S.parts.map(x=>esc(x[0])+' '+nf(x[1])).join(' · '):'')})].filter(Boolean);
  const st=`<select class="bsel" data-in="hm" aria-label="الشهر">${months.map(m=>`<option value="${m}" ${m===M?'selected':''}>${mName(m)}</option>`).join('')}</select><div class="stats s6">${cells.join('')}</div>`;
- const tot=`<div class="panel"><div class="accs"><div class="cell"><small>ليك عند العملاء</small><b>${fmt(owed)}</b></div><div class="cell"><small>عليك للموردين</small><b>${fmt(owe)}</b></div><div class="cell"><small>المخزون بسعر الشراء</small><b>${fmt(cost)}</b></div><div class="cell"><small>المخزون بسعر البيع</small><b>${fmt(sell)}</b></div></div></div>`;
+ const tot=`<div class="panel"><div class="accs"><div class="cell"><small>ليك عند العملاء</small><b>${fmt(owed)}</b></div><div class="cell"><small>عليك للموردين</small><b>${fmt(owe)}</b></div>${seeCost()?`<div class="cell"><small>المخزون بسعر الشراء</small><b>${fmt(cost)}</b></div>`:''}<div class="cell"><small>المخزون بسعر البيع</small><b>${fmt(sell)}</b></div></div></div>`;
  return band(settings().company.name||'FAM Cairo','المبيعات والمشتريات والمخزون',st)+`<div class="wrap">
  <div class="qa q6">
   ${qaHTML()}
@@ -870,7 +872,7 @@ V.items=()=>{
   const val=its.reduce((s,i)=>s+Math.max(0,d.stock[i.id]||0)*num(i.buy),0),out=its.filter(i=>!isFA(i)&&qClass(i)==='q-out').length;
   const pk=[...kids.map(k=>'📁 '+k.name),...its.filter(i=>i.wh===w.id).sort(byName).map(i=>i.name)];
   return `<button class="whc" data-a="wh" data-id="${w.id}"><span class="wt"><span class="th">${ic('wh')}</span><span><b>${esc(w.name)}</b><small>${fmt(its.length)} صنف${kids.length?` · ${fmt(kids.length)} مخزن جواه`:''}</small></span></span>
-  <span class="wv"><small>قيمته بسعر الشراء</small><b>${fmt(val)} <em>ج.م</em></b></span>
+  ${seeCost()?`<span class="wv"><small>قيمته بسعر الشراء</small><b>${fmt(val)} <em>ج.م</em></b></span>`:''}
   <span class="pk">${pk.length?pk.slice(0,5).map(x=>`<i>${esc(x)}</i>`).join('')+(pk.length>5?`<i class="mo">+${fmt(pk.length-5)}</i>`:''):'<i class="mo">فاضي</i>'}</span>${out?`<span class="tag er">${fmt(out)} خلص</span>`:''}</button>`};
  const bar=`<div class="bar"><label class="search">${ic('search')}<input id="qItems" type="search" placeholder="${cur?'دوّر جوه '+esc(byId('warehouses',cur).name):'اسم الصنف أو الكود أو الباركود'}" value="${esc(UI.q)}" data-in="q" enterkeyhint="search" aria-label="بحث"></label><button class="btn ic" data-a="scanFind" aria-label="مسح باركود">${ic('scan')}</button><button class="btn pri" data-a="newItem">${ic('plus')}<span>صنف</span></button></div>`;
  let body='';
@@ -982,7 +984,7 @@ V.more=()=>{
   ${R.owner?row('backup','save','نسخة احتياطية','حفظ كل البيانات في ملف على الجهاز')+row('restore','save','استرجاع نسخة احتياطية','من ملف اتحفظ قبل كده'):''}
  </div>
  <div class="panel"><div class="ph"><h2>الإعدادات</h2></div>
-  ${R.owner?row('openLog','hist','سجل النشاط','مين ضاف أو عدّل أو مسح إيه وإمتى')+row('users','info','المستخدمين والصلاحيات',ownerUid()?fmt(live('users').length)+' مستخدم':'اعمل يوزر وباسورد للي شغالين معاك')+row('company','info','بيانات الشركة واسمك','بتظهر في الفواتير والملصقات')+row('tg','cloud','إشعارات تليجرام',tgCfg().chat&&!tgCfg().off?'شغالة — كل حركة بتوصلك':'كل حركة توصلك على تليجرام')+row('units','box','الوحدات','قطعة، علبة، كرتونة…'):''}
+  ${R.owner?row('openLog','hist','سجل النشاط','مين ضاف أو عدّل أو مسح إيه وإمتى')+row('users','info','المستخدمين والصلاحيات',ownerUid()?fmt(live('users').length)+' مستخدم':'اعمل يوزر وباسورد للي شغالين معاك')+row('company','info','بيانات الشركة واسمك','بتظهر في الفواتير والملصقات')+row('tg','cloud','إشعارات تليجرام',tgCfg().chat&&!tgCfg().off?'شغالة — كل حركة بتوصلك':'كل حركة توصلك على تليجرام')+row('lock','info','القفل التلقائي',lockCfg().min?'بعد '+fmt(lockCfg().min)+' دقيقة من غير استخدام':'مقفول')+row('units','box','الوحدات','قطعة، علبة، كرتونة…'):''}
   ${row('sync','cloud','المزامنة',SY.user?'متصل: '+esc(SY.user):'شغال على الجهاز ده بس')}
   <div class="row"><span>${ic(th==='dark'?'moon':'sun')}</span><span class="m"><b>المظهر</b></span><select style="width:auto" data-in="theme" aria-label="المظهر"><option value="auto" ${th==='auto'?'selected':''}>حسب الجهاز</option><option value="light" ${th==='light'?'selected':''}>فاتح</option><option value="dark" ${th==='dark'?'selected':''}>غامق</option></select></div>
  </div>
@@ -1225,7 +1227,7 @@ async function exportExp(){const X=await XL();const M=UI.em;
 const UDOM='@fam-tech.app';
 const PERMS=[['items','الأصناف والجرد','إضافة وتعديل الأصناف وجرد المخزن'],['purchases','فواتير الشراء','تسجيل وتعديل فواتير الشراء'],['suppliers','الموردين والدفعات','إضافة موردين وتسجيل دفعات ليهم'],['expenses','المصروفات والأصول','تسجيل مصروفات وأصول ثابتة'],['custody','العهد والسلف','صرف عهدة وتسوية وتسجيل السلف'],['mfg','التصنيع','أوامر تصنيع بتسحب خامات من المخزن'],['sales','المبيعات والعملاء','فواتير بيع وعملاء وتحصيل منهم'],['safe','الخزنة','يشوف أرصدة الخزنة ويسجل فلوس داخلة وخارجة وتحويلات'],['del','المسح','يقدر يمسح حاجات اتسجلت']];
 const CPERM={items:'items',adjust:'items',purchases:'purchases',suppliers:'suppliers',payments:'suppliers',custody:'custody',expenses:'expenses',mfg:'mfg',safe:'safe',customers:'sales',sales:'sales',receipts:'sales',loans:'custody',sret:'sales',quotes:'sales',shifts:'sales',pret:'purchases',porders:'purchases',transfers:'items',cheques:'safe',rfq:'purchases',weborders:'sales'};
-const OWNER_ACTS=['openGl','openHr','openRep','newJe','coaNew','glPrint','newEmp','viewEmp','newRun','viewRun','closeMonth','reopenMonth','repPrint','repXls','openPrt','prtSet','prtPrint','profitSheet','accts','whs','company','tg','units','cats','import','restore','backup'];
+const OWNER_ACTS=['openGl','openHr','openRep','newJe','coaNew','glPrint','newEmp','viewEmp','newRun','viewRun','closeMonth','reopenMonth','repPrint','repXls','openPrt','prtSet','prtPrint','profitSheet','accts','whs','company','tg','lock','units','cats','import','restore','backup'];
 const ACT_PERM={newMfg:'mfg',bomNew:'mfg',settleCust:'custody',newItem:'items',stockCount:'items',newPur:'purchases',newSup:'suppliers',newExp:'expenses',newAsset:'expenses',newCust:'custody',newSale:'sales',newCli:'sales',newLoan:'custody',payLoan:'custody',safeIn:'safe',safeOut:'safe',safeTr:'safe',openSafe:'safe',exportSafe:'safe',openPos:'sales',newSRet:'sales',newQuote:'sales',webOrders:'sales',newPRet:'purchases',newPO:'purchases',newTr:'items',trList:'items',openChq:'safe',newChq:'safe',shiftOpen:'sales',shiftClose:'sales',posPay:'sales',poFromLow:'purchases',newRfq:'purchases'};
 const lsGet=k=>{try{return localStorage.getItem(k)||''}catch(e){return''}};
 const lsSet=(k,v)=>{try{v?localStorage.setItem(k,v):localStorage.removeItem(k)}catch(e){}};
@@ -1241,6 +1243,7 @@ function role(){
  return{owner:false,perms:{},blocked:true};
 }
 const can=p=>{const r=role();return r.owner||(!r.blocked&&!!r.perms[p])};
+const seeCost=()=>can('purchases');
 function canWrite(c,rec){const r=role();if(r.owner)return true;if(r.blocked)return false;if(c==='log')return true;
  if(c==='rfqr'){if(r.perms.purchases)return!(rec&&rec.del&&!r.perms.del);const q=rec&&byId('rfq',rec.rfq);return!!(rec&&!rec.del&&rec.by===curUid()&&rec.id===rec.rfq+'_'+curUid()&&q&&!q.del&&q.status==='open'&&(q.to||[]).includes(curUid()))}
 const p=CPERM[c];if(!p||!r.perms[p])return false;if(rec&&rec.del&&!r.perms.del)return false;return true}
@@ -1262,6 +1265,24 @@ service cloud.firestore {
     function me() { return get(/databases/$(database)/documents/fam/v2/users/$(request.auth.uid)).data; }
     function member() { return request.auth != null && exists(/databases/$(database)/documents/fam/v2/users/$(request.auth.uid)) && me().get('active', false) == true && me().get('del', 0) != 1; }
     function can(p) { return member() && me().get('perms', {}).get(p, false) == true; }
+    function lg(d) { return /databases/$(database)/documents/fam/v2/log/$(d.get('lg', '-')); }
+    // a staff change is accepted only with its own new entry in the activity log (written first, by the same user)
+    function logged(doc) {
+      let d = request.resource.data;
+      return d.get('lg', '') is string && existsAfter(lg(d))
+        && getAfter(lg(d)).data.by == request.auth.uid
+        && d.get('u', 0) == getAfter(lg(d)).data.t
+        && (resource == null || getAfter(lg(d)).data.t > resource.data.get('u', 0))
+        && (getAfter(lg(d)).data.get('rid', '') == doc || doc in getAfter(lg(d)).data.get('ids', []));
+    }
+    function dOk(x, c) { return x == '' || x > c + '-99'; }
+    // months closed by the owner cannot be touched by staff
+    function openMonth(col) {
+      let c = get(/databases/$(database)/documents/fam/v2/meta/settings).data.get('closed', '');
+      return !(col in ['purchases', 'payments', 'adjust', 'custody', 'expenses', 'mfg', 'safe', 'sales', 'receipts', 'loans', 'sret', 'pret', 'transfers', 'cheques', 'je', 'payroll'])
+        || c == ''
+        || (dOk(request.resource.data.get('date', ''), c) && (resource == null || dOk(resource.data.get('date', ''), c)));
+    }
     function colOk(col) {
       return (col in ['items', 'adjust'] && can('items'))
         || (col == 'purchases' && can('purchases'))
@@ -1287,10 +1308,28 @@ service cloud.firestore {
         && request.resource.data.name is string && request.resource.data.name.size() <= 80
         && request.resource.data.phone is string && request.resource.data.phone.size() >= 8 && request.resource.data.phone.size() <= 20
         && request.resource.data.items is list && request.resource.data.items.size() >= 1 && request.resource.data.items.size() <= 60
-        && (!('notes' in request.resource.data) || (request.resource.data.notes is string && request.resource.data.notes.size() <= 1000));
+        && (!('notes' in request.resource.data) || (request.resource.data.notes is string && request.resource.data.notes.size() <= 1000))
+        && request.resource.data.phone.matches('^[0-9+]{8,20}$')
+        && getAfter(/databases/$(database)/documents/fam/v2/webrate/$(webDay())).data.last == doc
+        && getAfter(/databases/$(database)/documents/fam/v2/webrate/$('p' + request.resource.data.phone)).data.t == request.time;
+    }
+    function webDay() { return 'd' + string(request.time.year()) + '_' + string(request.time.month()) + '_' + string(request.time.day()); }
+    match /fam/v2/webrate/{doc} {
+      allow read: if true;
+      // the day counter: at most 150 store orders a day, at least 10 seconds apart
+      allow create: if doc == webDay() && request.resource.data.keys().hasOnly(['n', 't', 'last'])
+        && request.resource.data.n == 1 && request.resource.data.t == request.time && request.resource.data.last is string;
+      allow update: if doc == webDay() && request.resource.data.keys().hasOnly(['n', 't', 'last'])
+        && request.resource.data.n == resource.data.n + 1 && request.resource.data.n <= 150
+        && request.resource.data.t == request.time && request.time > resource.data.t + duration.value(10, 's')
+        && request.resource.data.last is string;
+      // one order per phone number every 2 minutes
+      allow create: if doc.matches('^p[0-9+]{8,20}$') && request.resource.data.keys().hasOnly(['t']) && request.resource.data.t == request.time;
+      allow update: if doc.matches('^p[0-9+]{8,20}$') && request.resource.data.keys().hasOnly(['t']) && request.resource.data.t == request.time
+        && request.time > resource.data.t + duration.value(2, 'm');
     }
     match /fam/v2/log/{doc} {
-      allow create: if member() && request.resource.data.by == request.auth.uid;
+      allow create: if member() && request.resource.data.by == request.auth.uid && request.resource.data.id == doc && request.resource.data.t is int;
     }
     match /fam/v2/rfqr/{doc} {
       allow read: if isOwner() || can('purchases') || (member() && resource.data.by == request.auth.uid);
@@ -1303,8 +1342,8 @@ service cloud.firestore {
             && get(/databases/$(database)/documents/fam/v2/rfq/$(request.resource.data.rfq)).data.get('status', '') == 'open');
     }
     match /fam/v2/{col}/{doc} {
-      allow read: if isOwner() || (member() && !(col in ['log', 'rfqr', 'je', 'emps', 'payroll']));
-      allow create, update: if isOwner() || (colOk(col) && (request.resource.data.get('del', 0) != 1 || can('del')));
+      allow read: if isOwner() || (member() && !(col in ['log', 'rfqr', 'je', 'emps', 'payroll', 'priv']));
+      allow create, update: if isOwner() || (colOk(col) && (request.resource.data.get('del', 0) != 1 || can('del')) && openMonth(col) && logged(doc));
     }
     match /{document=**} {
       allow read, write: if isOwner();
@@ -1434,6 +1473,7 @@ function diff(c,a,b){const ch=[];const ks=new Set([...Object.keys(a||{}),...Obje
 function myName(){const r=role();if(r.owner)return ownerNm();return r.name||(byId('users',curUid())||{}).name||SY.user||'مستخدم'}
 function logEntry(o){return{id:uid(),t:Date.now(),by:curUid()||'local',name:myName(),dev:isMob?'موبايل':'كمبيوتر',...o}}
 function writeLog(e){
+ try{e.msg=tgText(e)}catch(x){}
  if(!S.log)S.log=[];S.log.push(e);
  if(S.log.length>LOG_KEEP){S.log.sort((a,b)=>a.t-b.t);S.log.splice(0,S.log.length-LOG_KEEP)}
  persist('log');try{tgNotify(e)}catch(x){}
@@ -1452,15 +1492,17 @@ function lastSeen(id){let b=null;(S.log||[]).forEach(e=>{if(e&&e.by===id&&e.t&&(
 function seenLine(id){const e=lastSeen(id);return e?`آخر ظهور ${ago(e.t)} · ${tm(e.t)}${e.dev?' · '+esc(e.dev):''}`:'مفيش ظهور متسجل لسه'}
 let HID_AT=0;document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'){HID_AT=Date.now();return}seenPing(0,HID_AT&&Date.now()-HID_AT>3*60e3);HID_AT=0});
 function logSave(c,prev,rec){
- if(c==='log')return;
+ if(c==='log'||c==='priv')return false;
  let act;if(!prev)act='add';else if(prev.del&&!rec.del)act='restore';else if(!prev.del&&rec.del)act='del';else act='edit';
  const ch=act==='edit'?diff(c,prev,rec):act==='add'?diff(c,null,rec):[];
- if(act==='edit'&&!ch.length)return;
- const e=logEntry({act,col:c,rid:rec.id,title:recTitle(c,rec),ch:act==='del'?[]:ch});
- if(LOGQ)LOGQ.push(e);else writeLog(e);
+ if(act==='edit'&&!ch.length)return false;
+ const o={act,col:c,rid:rec.id,title:recTitle(c,rec),ch:act==='del'?[]:ch};
+ if(LOGQ&&LOGQ.t>num(prev&&prev.u)){LOGQ.q.push(logEntry({...o,t:LOGQ.t}));LOGQ.ids.push(rec.id);rec.u=LOGQ.t;rec.lg=LOGQ.id;return true}
+ const e=logEntry({...o,t:rec.u});rec.lg=e.id;writeLog(e);return true;
 }
-function logBatch(title,col,fn){LOGQ=[];try{fn()}finally{const q=LOGQ;LOGQ=null;
- if(q.length===1)writeLog(q[0]);else if(q.length)writeLog(logEntry({act:'batch',col,title,n:q.length,list:q.slice(0,60).map(e=>`${ACTS[e.act][0]} ${colLabel(e.col)}: ${e.title}`)}))}}
+function logBatch(title,col,fn){const Q=LOGQ={id:uid(),t:Date.now(),q:[],ids:[],pend:new Map()};try{fn()}finally{LOGQ=null;
+ if(Q.q.length===1)writeLog({...Q.q[0],id:Q.id});else if(Q.q.length)writeLog(logEntry({id:Q.id,t:Q.t,act:'batch',col,title,n:Q.q.length,ids:Q.ids,list:Q.q.slice(0,60).map(e=>`${ACTS[e.act][0]} ${colLabel(e.col)}: ${e.title}`)}));
+ Q.pend.forEach(([c,rec,logged])=>{if(logged||role().owner)push(c,rec)})}}
 const logWho=e=>e.by===ownerUid()||(role().owner&&e.by&&(e.by===curUid()||e.by==='local'))?ownerNm():e.by&&e.by===curUid()?'انت':(byId('users',e.by)||{}).name||e.name||'مستخدم';
 function logText(e){const a=ACTS[e.act]||ACTS.edit;
  if(e.act==='login'||e.act==='logout'||e.act==='open')return `<b>${esc(logWho(e))}</b> ${a[0]}`;
@@ -1687,7 +1729,7 @@ function itemForm(id,{preset={},onSaved}={}){
  <input type="file" accept="image/*" class="hide" data-file>
  <div class="g2"><label class="fld"><span>المخزن <em>*</em></span><select name="wh">${whOpts(it.wh)}</select></label>
  <label class="fld"><span>الوحدة</span><select name="unit">${opts([...new Set([...settings().units,...(it.unit?[it.unit]:[])])],it.unit)}<option value="__new">➕ وحدة جديدة…</option></select></label></div>
- <div class="g2"><label class="fld"><span>سعر الشراء</span><input name="buy" type="number" inputmode="decimal" min="0" step="any" value="${esc(it.buy)}"></label>
+ <div class="g2">${seeCost()?`<label class="fld"><span>سعر الشراء</span><input name="buy" type="number" inputmode="decimal" min="0" step="any" value="${esc(it.buy)}"></label>`:`<input type="hidden" name="buy" value="${esc(it.buy)}">`}
  <label class="fld"><span>سعر البيع</span><input name="sell" type="number" inputmode="decimal" min="0" step="any" value="${esc(it.sell)}"></label></div>
  <label class="fld"><span>سعر الجملة <small class="hint" style="display:inline">(لعملاء الجملة — سيبه فاضي لو زي سعر البيع)</small></span><input name="whole" type="number" inputmode="decimal" min="0" step="any" value="${esc(it.whole||'')}"></label>
  <p class="hint" data-profit></p>
@@ -1739,9 +1781,9 @@ function viewItem(id){
  const d=D(),q=d.stock[id]||0,mv=(d.moves[id]||[]).slice().reverse(),lb=d.lastBuy[id];
  const o=sheet({title:'تفاصيل الصنف',body:`
  <div class="hero">${it.img?`<span class="th" data-zoom><img src="${it.img}" alt=""></span>`:thumb(it)}<div><h4>${esc(it.name)}</h4><p>${esc(whName(it.wh))} · كود <span class="num">${it.code}</span></p></div></div>
- <div class="kv"><div><small>الكمية في المخزن</small><b class="big ${qClass(it)}">${fmt(q)}</b> <small style="display:inline">${esc(it.unit||'')}</small></div><div><small>قيمتها بسعر الشراء</small><b>${money(Math.max(0,q)*num(it.buy))}</b></div>
- <div><small>سعر الشراء</small><b>${money(it.buy)}</b></div><div><small>سعر البيع</small><b>${money(it.sell)}</b>${num(it.whole)?`<small style="display:block">جملة ${fmt(it.whole)}</small>`:''}</div>
- ${role().owner?`<div><small>ربح القطعة</small><b>${money(num(it.sell)-num(it.buy))}</b></div>`:''}<div><small>آخر شراء</small><b style="font-size:14px">${lb?`${fmt(lb.price)} ج.م · ${dshow(lb.date)}`:'—'}</b></div></div>
+ <div class="kv"><div><small>الكمية في المخزن</small><b class="big ${qClass(it)}">${fmt(q)}</b> <small style="display:inline">${esc(it.unit||'')}</small></div>${seeCost()?`<div><small>قيمتها بسعر الشراء</small><b>${money(Math.max(0,q)*num(it.buy))}</b></div>`:''}
+ ${seeCost()?`<div><small>سعر الشراء</small><b>${money(it.buy)}</b></div>`:''}<div><small>سعر البيع</small><b>${money(it.sell)}</b>${num(it.whole)?`<small style="display:block">جملة ${fmt(it.whole)}</small>`:''}</div>
+ ${role().owner?`<div><small>ربح القطعة</small><b>${money(num(it.sell)-num(it.buy))}</b></div>`:''}${seeCost()?`<div><small>آخر شراء</small><b style="font-size:14px">${lb?`${fmt(lb.price)} ج.م · ${dshow(lb.date)}`:'—'}</b></div>`:''}</div>
  ${it.barcode?`<div class="barcode">${barcodeSVG(it.barcode)}<div>${esc(it.barcode)}</div></div>`:''}
  ${it.notes?`<p style="margin:0 0 14px;white-space:pre-wrap">${esc(it.notes)}</p>`:''}
  ${lotsPanel(id)}
@@ -2428,14 +2470,19 @@ function importSheet(){
  };
 }
 async function exportItems(){const X=await XL();const d=D();
- const rows=live('items').sort((a,b)=>whName(a.wh).localeCompare(whName(b.wh),'ar')||a.name.localeCompare(b.name,'ar')).map(i=>({'الكود':i.code,'اسم الصنف':i.name,'المخزن':whName(i.wh),'الوحدة':i.unit,'الكمية':r2(d.stock[i.id]),'سعر الشراء':num(i.buy),'سعر البيع':num(i.sell),'قيمة الشراء':r2(Math.max(0,d.stock[i.id])*num(i.buy)),'الباركود':i.barcode,'ملاحظات':i.notes||''}));
+ const rows=live('items').sort((a,b)=>whName(a.wh).localeCompare(whName(b.wh),'ar')||a.name.localeCompare(b.name,'ar')).map(i=>({'الكود':i.code,'اسم الصنف':i.name,'المخزن':whName(i.wh),'الوحدة':i.unit,'الكمية':r2(d.stock[i.id]),...(seeCost()?{'سعر الشراء':num(i.buy)}:{}),'سعر البيع':num(i.sell),...(seeCost()?{'قيمة الشراء':r2(Math.max(0,d.stock[i.id])*num(i.buy))}:{}),'الباركود':i.barcode,'ملاحظات':i.notes||''}));
  const ws=X.utils.json_to_sheet(rows);ws['!views']=[{RTL:true}];ws['!cols']=[{wch:8},{wch:32},{wch:16},{wch:10},{wch:10},{wch:12},{wch:12},{wch:14},{wch:16},{wch:24}];const wb=X.utils.book_new();wb.Workbook={Views:[{RTL:true}]};X.utils.book_append_sheet(wb,ws,'المخزون');X.writeFile(wb,`FAM-Tech-مخزون-${today()}.xlsx`)}
 function backup(){const o={app:'FAM Tech',v:2,at:new Date().toISOString()};COLS.forEach(c=>o[c]=S[c]);download(`FAM-Tech-نسخة-${today()}.json`,JSON.stringify(o),'application/json');toast('اتحفظت النسخة في التنزيلات')}
 function restore(){const i=document.createElement('input');i.type='file';i.accept='.json,application/json';i.onchange=async()=>{try{const o=JSON.parse(await i.files[0].text());if(o.app!=='FAM Tech'||o.v!==2)throw 0;
  ask('الاسترجاع هيضيف بيانات النسخة على اللي موجود ويحدّث المتكرر منها. تكمل؟','استرجع',()=>{let n=0;logBatch('استرجع نسخة احتياطية','meta',()=>COLS.forEach(c=>c!=='log'&&(o[c]||[]).forEach(r=>{save(c,r,{quiet:1});n++})));render();toast(`اترجع ${n} سجل`)})}catch(e){toast('الملف ده مش نسخة احتياطية من FAM Tech 2')}};i.click()}
 /* ---------- إشعارات تليجرام ---------- */
 const TG_EMO={add:'➕',edit:'✏️',del:'🔴',restore:'♻️',login:'🔓',logout:'🔒',open:'👀',batch:'📦'};
-const tgCfg=()=>settings().tg||{};
+/* the bot token lives in fam/v2/priv (owner only, the server rules hide it from staff); meta keeps only the on/off choices */
+const tgCfg=()=>{const p=byId('priv','tg')||{};return{...(settings().tg||{}),token:p.token||'',chat:p.chat||''}};
+const tgSrv=()=>{const h=byId('priv','srv');return!!(h&&Date.now()-num(h.t)<10*60e3)};
+function tgMigrate(){if(!role().owner||!SY.got.meta||!SY.got.priv)return;const st=settings(),t=st.tg||{};
+ if(t.token||t.chat){const p=byId('priv','tg')||{};save('priv',{...p,id:'tg',token:p.token||t.token||'',chat:p.chat||t.chat||''},{quiet:1});const n={...t};delete n.token;delete n.chat;save('meta',{...st,tg:n},{quiet:1})}}
+setInterval(()=>{try{tgMigrate()}catch(x){}},15000);
 function tgText(e){
  const plain=h=>{const d=document.createElement('div');d.innerHTML=h;return d.textContent.replace(/\s+/g,' ').trim()};
  let s=`${TG_EMO[e.act]||'•'} ${plain(logText({...e,by:'__tg',name:e.name||'مستخدم'}))}`;
@@ -2448,7 +2495,7 @@ async function tgSend(text,cfg){cfg=cfg||tgCfg();if(!cfg.token||!cfg.chat)return
  try{const r=await fetch(`https://api.telegram.org/bot${cfg.token}/sendMessage`,{method:'POST',body:new URLSearchParams({chat_id:String(cfg.chat),text,disable_web_page_preview:'true'})});return r.ok}catch(x){return null}}
 function tgQueue(){try{return JSON.parse(lsGet('fam2_tgq')||'[]')}catch(x){return[]}}
 async function tgFlush(){const q=tgQueue();if(!q.length||!navigator.onLine)return;const left=[];for(const m of q){const ok=await tgSend(m);if(ok===null)left.push(m)}lsSet('fam2_tgq',left.length?JSON.stringify(left.slice(-100)):'')}
-function tgNotify(e){const c=tgCfg();if(!c.token||!c.chat||c.off)return;
+function tgNotify(e){const c=tgCfg();if(!c.token||!c.chat||c.off||tgSrv())return;
  if(role().owner&&!c.self)return;
  if(AUTH_ACTS.includes(e.act)&&c.opens===false)return;
  if(c.delOnly&&!['del','login','open'].includes(e.act))return;
@@ -2491,7 +2538,7 @@ const webNewCount=()=>live('weborders').filter(w=>w.status==='new').length;
 const WOST={new:['جديد','wn'],quoted:['اتعمله عرض سعر','ok'],done:['اتعامل','ok'],cancel:['اتلغى','']};
 const WOM={whatsapp:'طلب على واتساب',cod:'دفع عند الاستلام',quote:'طلب عرض سعر',online:'دفع أونلاين',custom:'طلب تصنيع'};
 /* new orders reach the owner on Telegram while FAM Tech is open on one of the owner's devices */
-function webNotify(){if(!role().owner)return;let seen={};try{seen=JSON.parse(lsGet('fam2_wseen')||'{}')}catch(x){}
+function webNotify(){if(!role().owner||tgSrv())return;let seen={};try{seen=JSON.parse(lsGet('fam2_wseen')||'{}')}catch(x){}
  const fresh=live('weborders').filter(w=>w.status==='new'&&!seen[w.id]);if(!fresh.length)return;
  fresh.forEach(w=>{seen[w.id]=1;const c=tgCfg();if(c.token&&c.chat&&!c.off)tgSend(`🛒 طلب جديد من متجر Plastix\n${w.name||''} · ${w.phone||''}${w.area?' · '+w.area:''}\n${(w.items||[]).slice(0,8).map(l=>'• '+l.name+' × '+fmt(l.qty)).join('\n')}\n${WOM[w.method]||''}`)});
  lsSet('fam2_wseen',JSON.stringify(seen));toast(fresh.length===1?'طلب جديد من متجر Plastix':fresh.length+' طلبات جديدة من متجر Plastix')}
@@ -2521,22 +2568,23 @@ function webInfo(){const L=live('items').filter(x=>x.web);
  <div class="panel" style="margin:0">${L.length?L.map(it=>{const p=webPub(it);return`<div class="row"><span class="m"><b>${esc(it.name)}</b><small>${p.price?fmt(p.price)+' ج.م':'السعر بالطلب'} · ${p.stock==='in'?'متاح':p.stock==='low'?'كمية قليلة':'بالطلب'}</small></span></div>`}).join(''):'<div class="empty">مفيش أصناف معلّمة لسه.</div>'}</div>`,
  foot:`<button class="btn pri" data-s>حدّث المتجر دلوقتي</button>`});
  $('[data-s]',o.el).onclick=async()=>{toast('بيتحدّث…');const n=await webSync();toast(WEB_ERR?'ماتحدّثش — حدّث قواعد Firebase':n?`اتحدّث ${n} صنف`:'المتجر متحدّث')}}
-function tgSheet(){const st=settings(),c=st.tg||{};
+function tgSheet(){const st=settings(),c=tgCfg();
  const chk=(n,l,v)=>`<label class="row" style="cursor:pointer"><span class="m"><b style="font-weight:500">${l}</b></span><input type="checkbox" name="${n}" ${v?'checked':''} style="width:20px;height:20px"></label>`;
- const o=sheet({title:'إشعارات تليجرام',body:`<p class="hint">كل حركة في البرنامج توصلك رسالة على تليجرام في نفس اللحظة.</p>
+ const o=sheet({title:'إشعارات تليجرام',body:`<p class="hint">كل حركة في البرنامج توصلك رسالة على تليجرام في نفس اللحظة.</p><p class="hint">${tgSrv()?'<b class="ok">خادم الإشعارات شغال</b> — الرسايل بتتبعت من السيرفر، والتوكن مش بيوصل لأي جهاز موظف.':'<b class="er">خادم الإشعارات مش شغال دلوقتي</b> — الرسايل بتتبعت من جهازك إنت بس وإنت فاتح البرنامج.'}</p>
  <label class="fld"><span>توكن البوت</span><input name="token" class="ltr" autocomplete="off" value="${esc(c.token||'')}" placeholder="123456:AA..."></label>
  <label class="fld"><span>رقم المحادثة (Chat ID)</span><div style="display:flex;gap:8px"><input name="chat" class="ltr" value="${esc(c.chat||'')}" style="flex:1"><button class="btn" type="button" data-find>هاته تلقائي</button></div></label>
  <p class="hint">افتح البوت بتاعك على تليجرام ودوس Start أو ابعتله أي رسالة، وبعدين دوس «هاته تلقائي».</p>
  <div class="panel" style="margin:0 0 12px">${chk('on','الإشعارات شغالة',!c.off)}${chk('opens','بلّغني لما حد يفتح البرنامج أو يدخل',c.opens!==false)}${chk('delOnly','المسح بس (من غير الإضافة والتعديل)',!!c.delOnly)}${chk('self','وكمان الحركات اللي أنا بعملها',!!c.self)}${chk('backup','نسخة احتياطية يومية ليك',c.backup!==false)}</div>`,
  foot:`<button class="btn" data-test>جرّب</button><button class="btn" data-bk>ابعت نسخة دلوقتي</button><button class="btn pri" data-ok>${ic('save')}حفظ</button>`});
  const f=n=>$(`[name=${n}]`,o.el),val=()=>({token:f('token').value.trim(),chat:f('chat').value.trim(),off:!f('on').checked,opens:f('opens').checked,delOnly:f('delOnly').checked,self:f('self').checked,backup:f('backup').checked});
- $('[data-bk]',o.el).onclick=async()=>{const v=val();if(!v.token||!v.chat){toast('حط التوكن ورقم المحادثة الأول');return}save('meta',{...settings(),tg:v},{quiet:1});toast('بيتبعت…');const ok=await tgBackup(true);toast(ok?'النسخة وصلت على تليجرام':'ماتبعتتش — اتأكد من النت والتوكن')};
+ $('[data-bk]',o.el).onclick=async()=>{const v=val();if(!v.token||!v.chat){toast('حط التوكن ورقم المحادثة الأول');return}tgPut(v);toast('بيتبعت…');const ok=await tgBackup(true);toast(ok?'النسخة وصلت على تليجرام':'ماتبعتتش — اتأكد من النت والتوكن')};
  $('[data-find]',o.el).onclick=async()=>{const tk=f('token').value.trim();if(!tk){toast('حط التوكن الأول');return}
   try{const r=await fetch(`https://api.telegram.org/bot${tk}/getUpdates`).then(r=>r.json());if(!r.ok){toast('التوكن غلط');return}
    const ids=(r.result||[]).map(u=>((u.message||u.my_chat_member||{}).chat||{}).id).filter(Boolean);
    if(!ids.length){toast('مفيش رسايل — ابعت للبوت أي رسالة وجرّب تاني');return}f('chat').value=ids[ids.length-1];toast('لقيته')}catch(x){toast('مفيش نت')}};
  $('[data-test]',o.el).onclick=async()=>{const ok=await tgSend('✅ FAM Tech متوصل بتليجرام — الإشعارات هتوصلك هنا',val());toast(ok?'اتبعتت — شوف تليجرام':ok===null?'مفيش نت':'التوكن أو رقم المحادثة غلط')};
- $('[data-ok]',o.el).onclick=()=>{const v=val();save('meta',{...st,tg:v});o.close();toast('اتحفظ')}}
+ $('[data-ok]',o.el).onclick=()=>{tgPut(val());o.close();toast('اتحفظ')}}
+function tgPut(v){const p=byId('priv','tg')||{};save('priv',{...p,id:'tg',token:v.token,chat:v.chat},{quiet:1});const n={...v};delete n.token;delete n.chat;save('meta',{...settings(),tg:n},{quiet:1})}
 function companySheet(){const st=settings(),c=st.company;
  const o=sheet({title:'بيانات الشركة',body:`<label class="fld"><span>اسم الشركة</span><input name="name" value="${esc(c.name)}"></label><label class="fld"><span>اسم صاحب البرنامج</span><input name="owner" value="${esc(ownerNm())}"></label><label class="fld"><span>التليفون</span><input name="phone" class="ltr" type="tel" value="${esc(c.phone)}"></label><label class="fld"><span>العنوان</span><input name="address" value="${esc(c.address)}"></label>`,foot:`<button class="btn pri" data-ok>${ic('save')}حفظ</button>`});
  $('[data-ok]',o.el).onclick=()=>{const f=n=>$(`[name=${n}]`,o.el).value.trim();save('meta',{...st,ownerName:f('owner')||ownerNm(),company:{name:f('name')||'FAM Cairo',phone:f('phone'),address:f('address')}});o.close();toast('اتحفظ')}}
@@ -2560,7 +2608,7 @@ function push(c,rec){
  if(!SY.fs||!SY.user||!canWrite(c,rec))return;
  SY.pend++;syncChip();
  SY.fs.collection('fam').doc('v2').collection(c).doc(rec.id).set(JSON.parse(JSON.stringify(rec)))
-  .catch(e=>{if(e.code==='permission-denied'&&!role().owner){if(c==='rfq'||c==='rfqr')toast('العرض متبعتش للسيرفر — صاحب البرنامج محتاج يحدّث قواعد Firebase');return}SY.st='err';SY.err=e.code||e.message})
+  .catch(e=>{if(e.code==='permission-denied'&&!role().owner){if(c==='rfq'||c==='rfqr')toast('العرض متبعتش للسيرفر — صاحب البرنامج محتاج يحدّث قواعد Firebase');else if(Date.now()-(SY.dnT||0)>60e3){SY.dnT=Date.now();toast('في تعديل ماتحفظش على السيرفر (مالكش صلاحية أو الشهر مقفول) — اتأكد من صاحب البرنامج',5000)}return}SY.st='err';SY.err=e.code||e.message})
   .finally(()=>{SY.pend--;syncChip()});
 }
 function listen(){
@@ -2579,14 +2627,10 @@ function listen(){
   },e=>{if((c==='rfqr'||OWN_COLS.includes(c))&&!role().owner)return;if(e.code==='permission-denied'&&!role().owner){SY.denied=true;SY.st='ok';render();return}SY.st='err';SY.err=e.code||'';syncChip();if(e.code==='permission-denied')permHelp()})));
  });
 }
-function permHelp(){if($('#permh'))return;const o=sheet({title:'Firebase رافض الحفظ',body:`<div id="permh"></div><p>محتاج تعدّل قواعد Firestore مرة واحدة: افتح Firebase Console ← Firestore Database ← Rules، والصق ده واضغط Publish:</p><pre class="ltr" style="direction:ltr;text-align:left;background:var(--sf2);padding:12px;border-radius:10px;overflow:auto;font-size:13px">${esc(ownerUid()?rulesText():`rules_version = '2';
-service cloud.firestore {
-  match /databases/{database}/documents {
-    match /fam/{document=**} {
-      allow read, write: if request.auth != null;
-    }
-  }
-}`)}</pre><p class="hint">البيانات محفوظة على الجهاز لحد ما تتظبط، ومش هتضيع.</p>`})}
+function permHelp(){if($('#permh'))return;
+ if(!role().owner){sheet({title:'السيرفر رافض الحفظ',body:`<div id="permh"></div><p>حسابك مش متفعّل أو مالوش صلاحية على الحاجة دي. كلّم ${esc(ownerNm())} يراجع صلاحياتك.</p><p class="hint">البيانات محفوظة على الجهاز ومش هتضيع.</p>`});return}
+ const o=sheet({title:'Firebase رافض الحفظ',body:`<div id="permh"></div><p>قواعد الأمان اللي على Firebase قديمة. انسخ القواعد دي والصقها مكان القديمة في Firebase ← Firestore ← Rules واضغط Publish.</p><p class="hint er">ماتحطش أبداً قواعد فيها «allow read, write: if request.auth != null» — دي بتفتح بياناتك لأي حد يعمل حساب.</p>`,foot:`<button class="btn pri" data-copy>نسخ القواعد</button>`});
+ $('[data-copy]',o.el).onclick=()=>copyText(rulesText())}
 async function fbInit(){
  SY.st='wait';syncChip();
  const B='https://www.gstatic.com/firebasejs/10.12.2/';
@@ -2596,7 +2640,7 @@ async function fbInit(){
  SY.auth=firebase.auth();SY.fs=firebase.firestore();
  try{await SY.fs.enablePersistence({synchronizeTabs:true})}catch(e){}
  SY.auth.onAuthStateChanged(u=>{
-  if(u){SY.user=(u.email||'متصل').replace(UDOM,'');SY.uid=u.uid;SY.denied=false;lsSet('fam2_uid',u.uid);hideLogin();listen();if(SY.jl){SY.jl=0;writeLog(logEntry({act:'login',col:'auth',title:''}));lsSet('fam2_seen_'+u.uid,String(Date.now()))}setTimeout(()=>seenPing(0,true),4000);render()}
+  if(u){SY.user=(u.email||'متصل').replace(UDOM,'');SY.uid=u.uid;SY.denied=false;lsSet('fam2_uid',u.uid);hideLogin();listen();if(lsGet('fam2_locked')==='1')showLock();if(SY.jl){SY.jl=0;writeLog(logEntry({act:'login',col:'auth',title:''}));lsSet('fam2_seen_'+u.uid,String(Date.now()))}setTimeout(()=>seenPing(0,true),4000);render()}
   else{SY.user='';SY.uid='';lsSet('fam2_uid','');SY.unsubs.forEach(x=>x());SY.unsubs=[];SY.st='off';render();let mode='';try{mode=localStorage.getItem('fam2_mode')}catch(e){}if(mode!=='local'||ownerUid())showLogin()}
  });
  return true;
@@ -2621,8 +2665,26 @@ function syncSheet(){
  const o=sheet({title:'المزامنة',body:`<div class="kv"><div><small>الحساب</small><b style="font-size:14px" class="num">${esc(SY.user)}</b></div><div><small>الصلاحية</small><b style="font-size:14px">${role().owner?'صاحب البرنامج':esc(role().name||'مستخدم')}</b></div><div><small>الحالة</small><b style="font-size:15px">${SY.st==='err'?'فيه مشكلة: '+esc(SY.err):SY.pend?'بيرفع '+SY.pend+' تعديل':'كل حاجة مترفوعة'}</b></div></div><p class="hint">أي تعديل على أي جهاز بيظهر على الباقي في ثواني. لو النت قطع، الشغل بيتحفظ على الجهاز ويترفع أول ما يرجع.</p>`,foot:`<button class="btn" data-pw>تغيير الباسورد</button><button class="btn dan" data-out>خروج</button>`});
  $('[data-pw]',o.el).onclick=passSheet;
  $('[data-out]',o.el).onclick=()=>ask('تخرج من حسابك على الجهاز ده؟','خروج',()=>{o.close();logout()})}
-async function logout(){if(!ownerUid())lsSet('fam2_mode','local');if(SY.fs&&SY.user){const e=logEntry({act:'logout',col:'auth',title:''});S.log.push(e);persist('log');await Promise.race([SY.fs.collection('fam').doc('v2').collection('log').doc(e.id).set(e).catch(()=>{}),new Promise(r=>setTimeout(r,2500))])}SY.auth?SY.auth.signOut():(lsSet('fam2_uid',''),render())}
-addEventListener('online',()=>{if(!SY.auth)fbInit();syncChip()});addEventListener('offline',syncChip);
+async function logout(){lsSet('fam2_locked','');if(!ownerUid())lsSet('fam2_mode','local');if(SY.fs&&SY.user){const e=logEntry({act:'logout',col:'auth',title:''});S.log.push(e);persist('log');await Promise.race([SY.fs.collection('fam').doc('v2').collection('log').doc(e.id).set(e).catch(()=>{}),new Promise(r=>setTimeout(r,2500))])}SY.auth?SY.auth.signOut():(lsSet('fam2_uid',''),render())}
+addEventListener('online',()=>{if(!SY.auth)fbInit();syncChip()});
+/* ---- القفل التلقائي: لو الجهاز اتساب من غير استخدام، البرنامج يطلب الباسورد تاني ---- */
+let ACT_AT=Date.now();['pointerdown','keydown','touchstart','wheel'].forEach(ev=>addEventListener(ev,()=>{ACT_AT=Date.now()},{passive:true,capture:true}));
+function lockCfg(){const l=settings().lock||{};return{min:l.min==null?30:num(l.min),mob:!!l.mob}}
+function lockCheck(){if(!SY.user||$('#lockov'))return;const L=lockCfg();if(!L.min||(isMob&&!L.mob))return;if(Date.now()-ACT_AT>L.min*60e3)showLock()}
+setInterval(lockCheck,20000);document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')lockCheck()});
+function showLock(){if($('#lockov'))return;lsSet('fam2_locked','1');STACK.slice().forEach(o=>{try{o.close()}catch(x){}});
+ const ov=document.createElement('div');ov.id='lockov';ov.setAttribute('role','dialog');ov.setAttribute('aria-modal','true');
+ ov.style.cssText='position:fixed;inset:0;z-index:99999;background:var(--bg);display:flex;align-items:center;justify-content:center;padding:20px';
+ ov.innerHTML=`<form class="panel" style="max-width:360px;width:100%;padding:22px;margin:0"><h2 style="margin:0 0 6px">البرنامج اتقفل</h2><p class="hint" style="margin:0 0 14px">الجهاز اتساب من غير استخدام. اكتب الباسورد بتاع <b class="num">${esc(SY.user)}</b> علشان تكمّل.</p><label class="fld"><span>الباسورد</span><input type="password" autocomplete="current-password" data-pw required></label><p class="hint er" data-er style="min-height:1.2em;margin:4px 0"></p><div style="display:flex;gap:8px"><button class="btn pri" style="flex:1">افتح</button><button class="btn" type="button" data-out>خروج</button></div></form>`;
+ document.body.appendChild(ov);const f=$('form',ov),pw=$('[data-pw]',ov),er=$('[data-er]',ov);setTimeout(()=>pw.focus(),50);
+ $('[data-out]',ov).onclick=()=>{ov.remove();logout()};
+ f.onsubmit=async ev=>{ev.preventDefault();const u=SY.auth&&SY.auth.currentUser;if(!u){ov.remove();lsSet('fam2_locked','');return}
+  const b=$('button.pri',ov);b.disabled=true;er.textContent='';
+  try{await u.reauthenticateWithCredential(firebase.auth.EmailAuthProvider.credential(u.email,pw.value));ov.remove();lsSet('fam2_locked','');ACT_AT=Date.now()}
+  catch(x){er.textContent=navigator.onLine?fbErr(x):'محتاج نت علشان تفتح'}b.disabled=false}}
+function lockSheet(){const L=lockCfg();
+ const o=sheet({title:'القفل التلقائي',body:`<p class="hint">لو البرنامج اتساب مفتوح من غير استخدام، بيتقفل ويطلب الباسورد تاني. ده بيحمي البيانات لو حد قعد على جهاز المكتب.</p><label class="fld"><span>يتقفل بعد</span><select name="min">${[[0,'مايتقفلش'],[10,'10 دقايق'],[15,'ربع ساعة'],[30,'نص ساعة'],[60,'ساعة']].map(([v,t])=>`<option value="${v}" ${v===L.min?'selected':''}>${t}</option>`).join('')}</select></label><label class="check"><input type="checkbox" name="mob" ${L.mob?'checked':''}>على الموبايل كمان</label>`,foot:`<button class="btn pri" data-ok>${ic('save')}حفظ</button>`});
+ $('[data-ok]',o.el).onclick=()=>{save('meta',{...settings(),lock:{min:num($('[name=min]',o.el).value),mob:$('[name=mob]',o.el).checked}});o.close();toast('اتحفظ')}}addEventListener('offline',syncChip);
 
 /* =========================================================
    FAM Tech 2.1 — مرتجعات · تحويل بين المخازن · دفعات FIFO والصلاحية
@@ -2659,7 +2721,7 @@ function fifoUnit(id,qty,excl){
  if(n>0)c+=n*num(it.buy);return r4(c/qty);
 }
 function lotsPanel(id){
- const L=lotsOf(id);if(!L.length)return'';const it=byId('items',id)||{};
+ if(!seeCost())return'';const L=lotsOf(id);if(!L.length)return'';const it=byId('items',id)||{};
  const tq=L.reduce((s,x)=>s+x.left,0),tc=L.reduce((s,x)=>s+x.left*x.c,0);
  return `<div class="panel"><div class="ph"><h2>الدفعات اللي لسه في المخزن</h2><span class="hint" style="margin:0">متوسط التكلفة ${fmt(tq?tc/tq:0)} ج.م</span></div><table class="t"><thead><tr><th>جت من</th><th>التاريخ</th><th class="n">الباقي</th><th class="n">التكلفة</th><th>الصلاحية</th></tr></thead><tbody>${L.map(x=>`<tr><td>${esc(x.ref)}</td><td>${dshow(x.d)}</td><td class="n">${fmt(x.left)}</td><td class="n">${fmt(x.c)}</td><td>${x.exp?expTag(x.exp):'—'}</td></tr>`).join('')}</tbody></table><p class="hint" style="margin:8px 12px">البيع الجاي بيسحب من أقدم دفعة الأول، وتكلفته بتتحسب بسعرها (${esc(it.unit||'وحدة')}).</p></div>`;
 }
@@ -2901,7 +2963,7 @@ V.ins=()=>{
  const expB=X.exp.length?X.exp.map(({it,L})=>`<button class="row" data-a="viewItem" data-id="${it.id}">${thumb(it)}<span class="m"><b>${esc(it.name)}</b><small>${esc(L.ref)} · فاضل ${fmt(L.left)} ${esc(it.unit||'')}</small></span><span class="e">${expTag(L.exp)}</span></button>`).join(''):'<div class="empty">مفيش صلاحية قربت. سجّل تاريخ الصلاحية في فاتورة الشراء عشان يتابعها.</div>';
  const chqB=X.chq.length?X.chq.map(chqRow).join(''):'<div class="empty">مفيش شيكات مستحقة قريب.</div>';
  const dupB=[...X.dupI.map(g=>`<div class="row"><span class="m"><b>${esc(g[0].name)}</b><small>${fmt(g.length)} أصناف بنفس الاسم في ${esc(whName(g[0].wh))} · أكواد ${g.map(x=>x.code).join('، ')}</small></span></div>`),...X.dupC.map(g=>`<div class="row"><span class="m"><b>${g.map(x=>esc(x.name)).join(' / ')}</b><small>عملاء بنفس التليفون ${esc(g[0].phone)}</small></span></div>`),...X.dupS.map(g=>`<div class="row"><span class="m"><b>${g.map(x=>esc(x.name)).join(' / ')}</b><small>موردين بنفس التليفون ${esc(g[0].phone)}</small></span></div>`)].join('')||'<div class="empty">مفيش تكرار.</div>';
- const lossB=X.loss.length?X.loss.map(i=>`<button class="row" data-a="viewItem" data-id="${i.id}">${thumb(i)}<span class="m"><b>${esc(i.name)}</b><small>شراء ${fmt(i.buy)} · بيع ${fmt(i.sell)}</small></span><span class="e"><b class="q-out">${fmt(num(i.sell)-num(i.buy))}</b></span></button>`).join(''):'<div class="empty">كل الأسعار فوق التكلفة.</div>';
+ const lossB=!seeCost()?'':X.loss.length?X.loss.map(i=>`<button class="row" data-a="viewItem" data-id="${i.id}">${thumb(i)}<span class="m"><b>${esc(i.name)}</b><small>شراء ${fmt(i.buy)} · بيع ${fmt(i.sell)}</small></span><span class="e"><b class="q-out">${fmt(num(i.sell)-num(i.buy))}</b></span></button>`).join(''):'<div class="empty">كل الأسعار فوق التكلفة.</div>';
  return band('التنبيهات الذكية',X.n?`${fmt(X.n)} حاجة محتاجة تبص عليها`:'كل حاجة تمام')+`<div class="wrap">
  ${sec('تحت حد الطلب — اقتراح شراء',X.low.length,lowB)}
  ${(can('sales')||role().owner)?sec('فواتير بيع متأخرة أكتر من 14 يوم',X.late.length,lateB):''}
@@ -3119,7 +3181,7 @@ V.charts=()=>{
  {const d=D(),by={};live('items').forEach(i=>{const q=Math.max(0,d.stock[i.id]||0);if(!q)return;let w=byId('warehouses',i.wh),g=0;while(w&&w.parent&&byId('warehouses',w.parent)&&g++<9)w=byId('warehouses',w.parent);const n=w?w.name:'بدون مخزن';(by[n]=by[n]||{c:0,s:0,n:0});by[n].c+=q*num(i.buy);by[n].s+=q*num(i.sell||i.buy);by[n].n++});
   const ws=Object.entries(by).sort((a,b)=>b[1].c-a[1].c);const RW={keys:ws.map(w=>w[0]),lab:k=>k.length>12?k.slice(0,11)+'…':k};
   const low=live('items').filter(i=>!isFA(i)&&qClass(i)).length,out0=live('items').filter(i=>!isFA(i)&&qClass(i)==='q-out').length;
-  out.push(sec('المخزون حسب المخزن',`دلوقتي · ${fmt(low)} صنف قرب يخلص · ${fmt(out0)} خلص`,ws.length?svgBars(RW,[{n:'بسعر الشراء',c:'var(--nv2)',v:ws.map(w=>r2(w[1].c))},...(O?[{n:'بسعر البيع',c:'var(--ac)',v:ws.map(w=>r2(w[1].s))}]:[])],{h:170}):'<div class="empty">المخزن فاضي.</div>'));
+  out.push(sec('المخزون حسب المخزن',`دلوقتي · ${fmt(low)} صنف قرب يخلص · ${fmt(out0)} خلص`,ws.length&&(seeCost()||O)?svgBars(RW,[...(seeCost()?[{n:'بسعر الشراء',c:'var(--nv2)',v:ws.map(w=>r2(w[1].c))}]:[]),...(O?[{n:'بسعر البيع',c:'var(--ac)',v:ws.map(w=>r2(w[1].s))}]:[])],{h:170}):ws.length?'<div class="empty">القيم ظاهرة لصاحب البرنامج بس.</div>':'<div class="empty">المخزن فاضي.</div>'));
  }
  /* العهدة والسلف */
  if(can('custody')||O){const H=holders().map(h=>({n:hName(h.id),v:custBalance(h.id)})).filter(x=>r2(x.v));const LB=loanBal(),Ln=Object.entries(LB).filter(x=>r2(x[1])).map(([w,v])=>({n:hName(w),v}));
@@ -3353,7 +3415,7 @@ const A={
  newItem:()=>itemForm(null),viewItem:d=>viewItem(d.id),newPur:()=>purForm(null),viewPur:d=>viewPur(d.id),
  newSup:()=>supForm(null),viewSup:d=>viewSup(d.id),wh:d=>{UI.wh=d.id;UI.wall=false;UI.q='';render();scrollTo(0,0)},wall:()=>{UI.wall=true;UI.wh='';render()},
  scanFind:()=>scan(c=>{const h=findByCode(c);if(h)viewItem(h.id);else ask(`الباركود <b class="num">${esc(c)}</b> مش متسجل. تضيفه كصنف جديد؟`,'ضيف صنف',()=>itemForm(null,{preset:{barcode:c}}))}),
- webOrders,webInfo,import:importSheet,exportItems,backup,restore,whs:whsSheet,stockCount,labels:labelsSheet,company:companySheet,units:unitsSheet,tg:tgSheet,sync:syncSheet,
+ webOrders,webInfo,import:importSheet,exportItems,backup,restore,whs:whsSheet,stockCount,labels:labelsSheet,company:companySheet,units:unitsSheet,tg:tgSheet,lock:lockSheet,sync:syncSheet,
  newExp:()=>expForm(null),newAsset:()=>expForm(null),viewExp:d=>viewExp(d.id),newCust:()=>custForm(null),viewCust:d=>custForm(d.id),
  etab:d=>{UI.et=d.id;render()},ecat:d=>{UI.ecat=d.id;if(d.id)UI.et='mov';render()},printCust,exportExp,cats:catsSheet,
  users:usersSheet,logout,openMfg:()=>go('mfg'),newMfg:()=>mfgForm(null),viewMfg:d=>viewMfg(d.id),mtab:d=>{UI.mt=d.id;render()},bomEdit:d=>bomEdit(d.id),bomNew:()=>itemPicker(it=>bomEdit(it.id)),settleCust:()=>settleForm(),eh:d=>{UI.eh=d.id;render()},viewSettle:d=>viewSettle(d.id),quick:()=>quickSheet(),openLog:()=>go('log'),viewLog:d=>viewLog(d.id),lu:d=>{UI.lu=d.id;UI.ln=150;render()},logMore:()=>{UI.ln+=150;render()},logOlder,exportLog,
@@ -3374,7 +3436,7 @@ const A={
 /* =========================================================
    المرحلة التانية: الحسابات العامة، الموظفين والمرتبات، التقارير وقفل الشهر
    ========================================================= */
-const OWN_COLS=['je','emps','payroll'];
+const OWN_COLS=['je','emps','payroll','priv'];
 const ownerOnly=t=>band(t,'')+`<div class="wrap"><div class="panel"><div class="empty"><b>الصفحة دي لـ${esc(ownerNm())} بس</b>فيها حسابات ومرتبات مش لازم حد تاني يشوفها.</div></div></div>`;
 const pStart=p=>p==='all'?'':p.startsWith('Y:')?p.slice(2)+'-01-01':p+'-01';
 const mEnd=m=>m+'-'+String(new Date(+m.slice(0,4),+m.slice(5,7),0).getDate()).padStart(2,'0');
