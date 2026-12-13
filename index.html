@@ -3703,7 +3703,13 @@ addEventListener('hashchange',()=>go(location.hash.slice(1)));
  const ok=await fbInit();
  if(!ok||!SY.user)try{faMigrate()}catch(e){}
  if(!ok&&mode!=='local'&&!S.items.length)toast('مفيش نت — شغال على الجهاز، والمزامنة هتشتغل لما النت يرجع');
- if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+ if('serviceWorker' in navigator&&location.protocol==='https:'){
+  /* auto-update: an app left open (phone in the background) picks up a new version by itself */
+  navigator.serviceWorker.register('sw.js').then(reg=>{const up=()=>reg.update().catch(()=>{});document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')up()});setInterval(up,20*60e3)}).catch(()=>{});
+  let swHad=!!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!swHad){swHad=true;return}
+   const tryReload=()=>{const busy=STACK.length||(document.activeElement&&/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName));if(!busy)location.reload();else setTimeout(tryReload,5000)};tryReload()});
+ }
  setTimeout(()=>notifyDue(),6000);
 })();
 </script>
