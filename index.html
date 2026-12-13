@@ -2502,6 +2502,15 @@ function tgNotify(e){const c=tgCfg();if(!c.token||!c.chat||c.off||tgSrv())return
  const text=tgText(e);
  tgSend(text).then(ok=>{if(ok===null){const q=tgQueue();q.push(text);lsSet('fam2_tgq',JSON.stringify(q.slice(-100)))}});
 }
+/* لحد ما خادم الإشعارات يشتغل: جهاز صاحب البرنامج بيبعت حركات الموظفين أول ما توصله (الموظف مابقاش معاه التوكن) */
+function tgRelay(e,initial){if(!role().owner||tgSrv()||!e||e.by===SY.uid)return;let seen={};try{seen=JSON.parse(lsGet('fam2_tgrel')||'{}')}catch(x){}
+ const fresh=!lsGet('fam2_tgrel_on');if(seen[e.id])return;seen[e.id]=num(e.t)||Date.now();
+ const cut=Date.now()-26*3600e3;for(const k in seen)if(seen[k]<cut)delete seen[k];lsSet('fam2_tgrel',JSON.stringify(seen));
+ if(fresh){if(initial)return;lsSet('fam2_tgrel_on','1')}
+ if(Date.now()-num(e.t)>12*3600e3)return;const c=tgCfg();if(!c.token||!c.chat||c.off)return;
+ if(AUTH_ACTS.includes(e.act)&&c.opens===false)return;if(c.delOnly&&!['del','login','open'].includes(e.act))return;
+ let t=e.msg||tgText(e);const u=byId('users',e.by);if(!u)t+='\n⚠️ الحركة دي من حساب مش متسجل في المستخدمين';else if(e.name&&u.name&&e.name!==u.name)t+='\n⚠️ الحساب الحقيقي: '+u.name;
+ tgSend(t).then(ok=>{if(ok===null){const q=tgQueue();q.push(t);lsSet('fam2_tgq',JSON.stringify(q.slice(-100)))}})}
 addEventListener('online',()=>{tgFlush()});setTimeout(tgFlush,8000);
 /* daily backup: once a day, the owner's device sends a full backup file to the owner's Telegram chat */
 function bkReady(){return !SY.fs||!SY.user||COLS.every(c=>SY.got&&SY.got[c])}
@@ -2614,7 +2623,7 @@ function push(c,rec){
 function listen(){
  SY.unsubs.forEach(u=>u());SY.unsubs=[];SY.got={};
  COLS.forEach(c=>{
-  if(c==='log'){SY.unsubs.push(SY.fs.collection('fam').doc('v2').collection('log').orderBy('t','desc').limit(300).onSnapshot(snap=>{let ch=false;snap.docChanges().forEach(dc=>{if(dc.type==='removed')return;const r=dc.doc.data();if(r&&r.id&&!S.log.some(x=>x.id===r.id)){S.log.push(r);ch=true}});SY.got.log=1;if(ch){persist('log');bump();laterRender()}},()=>{}));return}
+  if(c==='log'){SY.unsubs.push(SY.fs.collection('fam').doc('v2').collection('log').orderBy('t','desc').limit(300).onSnapshot(snap=>{let ch=false;snap.docChanges().forEach(dc=>{if(dc.type==='removed')return;const r=dc.doc.data();if(r&&r.id&&!S.log.some(x=>x.id===r.id)){S.log.push(r);ch=true;try{tgRelay(r,!SY.got.log)}catch(x){}}});SY.got.log=1;if(ch){persist('log');bump();laterRender()}},()=>{}));return}
   const ref=SY.fs.collection('fam').doc('v2').collection(c);
   (c==='rfqr'&&SY.uid&&!role().owner?[ref.where('by','==',SY.uid),ref]:[ref]).forEach(qr=>SY.unsubs.push(qr.onSnapshot(snap=>{
    let ch=false;
