@@ -595,7 +595,7 @@ const IDB={db:null,
 const ptimers={};
 function persist(c){clearTimeout(ptimers[c]);ptimers[c]=setTimeout(()=>IDB.set(c,S[c]),250)}
 function save(c,rec,opts={}){
- if(!canWrite(c,rec))deny();
+ if(!canWrite(c,rec))deny(c,rec);
  closeGuard(c,rec,S[c].find(x=>x.id===rec.id));
  const i=S[c].findIndex(x=>x.id===rec.id);const prev=i<0?null:S[c][i];
  rec.u=opts.u||Math.max(Date.now(),num(prev&&prev.u)+1);rec.dv=DEV;
@@ -808,7 +808,7 @@ function band(title,sub,extra=''){
 const V={};
 const QA=()=>[['newSale','tag','فاتورة بيع','sales','بضاعة خارجة لعميل'],['openPos','cart','نقطة البيع','sales','بيع سريع بالباركود'],['newExp','plus','مصروف','expenses','بنزين، صيانة، شاي…'],['newPur','cart','فاتورة شراء','purchases','بضاعة داخلة المخزن'],['newQuote','tag','عرض سعر','sales','يتحوّل لفاتورة بعدين'],['newPO','cart','أمر شراء','purchases','طلب بضاعة من مورد'],['newRfq','search','طلب تسعير','purchases','اليوزرز يجيبوا أسعار وتختار'],['newCust','cash','صرف عهدة','custody','فلوس لحد يصرف منها'],['settleCust','done','تسوية عهدة','custody','اقفل حساب عهدة'],['safeIn','safe','حركة خزنة','safe','فلوس داخلة أو خارجة أو تحويل'],['newLoan','arrout','سلفة','custody','سلفة لحد أو سداد سلفة'],['newItem','box','إضافة صنف','items','صنف جديد في المخزن'],['newMfg','gear','أمر تصنيع','mfg','يسحب خامات ويضيف منتج']].filter(x=>can(x[3]));
 function qaHTML(cls=''){return QA().map(([a,i,t],k)=>`<button class="${k===0?'pri':''}" data-a="${a}">${ic(i)}${t}</button>`).join('')}
-function quickSheet(){const L=[...QA(),...[['newSRet','swap','مرتجع بيع','sales','عميل رجّع بضاعة'],['newChq','wallet','شيك','safe','وارد أو صادر']].filter(x=>can(x[3]))];if(!L.length){toast(NOPERM);return}
+function quickSheet(){const L=[...QA(),...[['newSRet','swap','مرتجع بيع','sales','عميل رجّع بضاعة'],['newChq','wallet','شيك','safe','وارد أو صادر']].filter(x=>can(x[3]))];if(!L.length){noPerm('الإضافة السريعة');return}
  const o=sheet({title:'إضافة سريعة',body:`<div class="qk">${L.map(([a,i,t,p,d])=>`<button data-q="${a}"><span class="th lg ${a==='settleCust'?'add':a==='newCust'?'in':'edit'}">${ic(i)}</span><span><b>${t}</b><small>${d}</small></span></button>`).join('')}</div>`});
  $('.qk',o.el).onclick=e=>{const b=e.target.closest('[data-q]');if(!b)return;o.close();A[b.dataset.q]({})};}
 function homeOrders(){
@@ -1248,7 +1248,12 @@ function canWrite(c,rec){const r=role();if(r.owner)return true;if(r.blocked)retu
  if(c==='rfqr'){if(r.perms.purchases)return!(rec&&rec.del&&!r.perms.del);const q=rec&&byId('rfq',rec.rfq);return!!(rec&&!rec.del&&rec.by===curUid()&&rec.id===rec.rfq+'_'+curUid()&&q&&!q.del&&q.status==='open'&&(q.to||[]).includes(curUid()))}
 const p=CPERM[c];if(!p||!r.perms[p])return false;if(rec&&rec.del&&!r.perms.del)return false;return true}
 const NOPERM='ملكش صلاحية على ده — كلّم صاحب البرنامج';
-function deny(){toast(NOPERM);const e=new Error('perm');e.perm=1;throw e}
+/* محاولة ممنوعة: الموظف بيشوف الرسالة، وصاحب البرنامج بيوصله إشعار (مرة كل دقيقتين لنفس الحاجة) */
+function denyAlert(what){try{const r=role();if(r.owner||r.out||!curUid())return;const k=String(what||'حاجة مش مسموحله بيها').replace(/\s+/g,' ').trim().slice(0,90);
+ SY.dn=SY.dn||{};if(Date.now()-(SY.dn[k]||0)<120e3)return;SY.dn[k]=Date.now();setTimeout(()=>{try{writeLog(logEntry({act:'deny',col:'auth',title:k}))}catch(x){}},0)}catch(x){}}
+function noPerm(what){toast(NOPERM);denyAlert(what)}
+function deny(c,rec){let w='';try{w=c?((CL[c]||c)+(rec&&recTitle(c,rec)?' «'+recTitle(c,rec)+'»':'')):''}catch(x){}
+ toast(NOPERM);denyAlert(w?(rec&&rec.del?'مسح ':'تعديل ')+w:'');const e=new Error('perm');e.perm=1;throw e}
 addEventListener('error',e=>{if(e.error&&e.error.perm)e.preventDefault()});
 addEventListener('unhandledrejection',e=>{if(e.reason&&e.reason.perm)e.preventDefault()});
 function allowAct(a){if(a==='users')return true;if(OWNER_ACTS.includes(a))return role().owner;const p=ACT_PERM[a];return!p||can(p)}
@@ -1355,7 +1360,7 @@ let USH=null;
 function usersSheet(){
  if(!SY.uid||!SY.auth){toast('لازم تكون داخل بحسابك ومتصل بالنت — المزيد ← المزامنة');return}
  if(!ownerUid()){ask(`لسه محدش متسجل صاحب البرنامج. تسجّل حسابك <b class="num">${esc(SY.user)}</b> كصاحب البرنامج؟<br><br>ساعتها انت بس اللي تعدّل أساسات البرنامج وتضيف المستخدمين وتحدد صلاحياتهم.`,'أيوه، أنا صاحب البرنامج',()=>{save('meta',{...settings(),owner:{uid:SY.uid,email:SY.user}});toast('بقيت صاحب البرنامج');usersSheet()});return}
- if(!role().owner){toast('المستخدمين والصلاحيات لصاحب البرنامج بس');return}
+ if(!role().owner){toast('المستخدمين والصلاحيات لصاحب البرنامج بس');denyAlert('فتح المستخدمين والصلاحيات');return}
  const draw=()=>{const L=live('users').sort((a,b)=>a.name.localeCompare(b.name,'ar'));return L.length?L.map(u=>`<button class="row" data-u="${u.id}"><span class="th">${esc((u.name||'؟').trim()[0]||'؟')}</span><span class="m"><b>${esc(u.name)}</b><small><span class="num">${esc(u.username)}</span> · ${PERMS.filter(p=>u.perms&&u.perms[p[0]]).map(p=>p[1]).join('، ')||'مشاهدة بس'}<br>${seenLine(u.id)}</small></span>${u.active===false?'<span class="tag er">موقوف</span>':'<span class="tag ok">شغال</span>'}</button>`).join(''):`<div class="empty">لسه مفيش مستخدمين. اعمل حساب لكل واحد شغال معاك.</div>`};
  const o=sheet({title:'المستخدمين والصلاحيات',wide:true,body:`
  <div class="kv"><div><small>صاحب البرنامج</small><b class="num" style="font-size:14px">${esc(settings().owner.email)}</b></div><div><small>ليك انت بس</small><b style="font-size:13px;font-weight:500">المخازن، الوحدات، البنود، بيانات الشركة، المستخدمين، إدخال Excel والنسخ الاحتياطي</b></div></div>
@@ -1414,7 +1419,7 @@ function passSheet(){
 const LOG_KEEP=1500;
 const CL={items:'صنف',suppliers:'مورد',purchases:'فاتورة شراء',payments:'دفعة لمورد',adjust:'تسوية مخزن',custody:'عهدة',expenses:'مصروف',users:'مستخدم',warehouses:'مخزن',meta:'الإعدادات',mfg:'أمر تصنيع',safe:'حركة خزنة',customers:'عميل',sales:'فاتورة بيع',receipts:'تحصيل من عميل',loans:'سلفة',sret:'مرتجع بيع',pret:'مرتجع شراء',transfers:'تحويل بين مخازن',quotes:'عرض سعر',porders:'أمر شراء',cheques:'شيك',shifts:'وردية',rfq:'طلب تسعير',rfqr:'عرض على طلب تسعير',je:'قيد يومية',emps:'موظف',payroll:'مسير مرتبات'};
 const SECT={items:'الأصناف',adjust:'الأصناف',warehouses:'المخازن',suppliers:'الموردين',payments:'الموردين',purchases:'المشتريات',custody:'العهدة',expenses:'العهدة',users:'المستخدمين',meta:'الإعدادات',auth:'الدخول',mfg:'التصنيع',safe:'الخزنة',customers:'العملاء',sales:'المبيعات',receipts:'العملاء',loans:'العهدة',sret:'المرتجعات',pret:'المرتجعات',transfers:'المخازن',quotes:'المبيعات',porders:'المشتريات',cheques:'الشيكات',shifts:'نقطة البيع',rfq:'المشتريات',rfqr:'المشتريات',je:'الحسابات العامة',emps:'الموظفين',payroll:'المرتبات'};
-const ACTS={add:['ضاف','add','plus'],edit:['عدّل','edit','edit'],del:['مسح','del','trash'],restore:['رجّع','add','plus'],login:['دخل البرنامج','in','cloud'],logout:['خرج من البرنامج','in','cloud'],open:['فتح البرنامج','in','cloud'],batch:['','edit','box']};
+const ACTS={add:['ضاف','add','plus'],edit:['عدّل','edit','edit'],del:['مسح','del','trash'],restore:['رجّع','add','plus'],login:['دخل البرنامج','in','cloud'],logout:['خرج من البرنامج','in','cloud'],open:['فتح البرنامج','in','cloud'],deny:['حاول يعمل حاجة مش مسموحله بيها','del','lock'],batch:['','edit','box']};
 const FL={tg:'إشعارات تليجرام',whole:'سعر الجملة',who:'الشخص',cust:'العميل',days:'الأجل (يوم)',due:'معاد الاستحقاق',alertDays:'أيام التنبيه',acct:'الحساب',to:'لحساب',fee:'العمولة',accts:'حسابات الخزنة',partners:'الشركاء',name:'الاسم',code:'الكود',wh:'المخزن',unit:'الوحدة',buy:'سعر الشراء',sell:'سعر البيع',open:'رصيد أول المدة',min:'حد الطلب',barcode:'الباركود',sup:'المورد',notes:'ملاحظات',img:'الصورة',phone:'التليفون',address:'العنوان',no:'الرقم',date:'التاريخ',ref:'رقم فاتورة المورد',lines:'الأصناف',disc:'الخصم',paid:'المدفوع',amount:'المبلغ',item:'الصنف',qty:'الكمية',reason:'السبب',from:'من',desc:'البيان',cat:'البند',kind:'النوع',status:'الحالة',place:'المكان',serial:'المسلسل',shop:'اتشرى من',fromCust:'من العهدة',h:'العهدة مع',type:'النوع',rec:'اتصرفله',sp:'صرف',rem:'المتبقي',n:'عدد الحركات',username:'اسم الدخول',perms:'الصلاحيات',active:'الحساب شغال',company:'بيانات الشركة',units:'الوحدات',cats:'بنود المصروفات',owner:'صاحب البرنامج',od:'تاريخ الإضافة',status:'الحالة',rej:'سبب الرفض',appBy:'وافق',appAt:'وقت الموافقة',wantBom:'حفظ التركيبة',by:'طلبه',product:'المنتج',extra:'مصاريف تشغيل',cost:'التكلفة',ucost:'تكلفة الوحدة',bom:'التركيبة',parent:'مكانه (جوه مخزن)'};
 const LSKIP=['u','dv','ct','id','del','rfq','manual','wat','updCost','appAt','appBy','wantBom','by'];
 const isMob=/Mobi|Android|iPhone|iPad/i.test(navigator.userAgent);
@@ -1506,6 +1511,7 @@ function logBatch(title,col,fn){const Q=LOGQ={id:uid(),t:Date.now(),q:[],ids:[],
 const logWho=e=>e.by===ownerUid()||(role().owner&&e.by&&(e.by===curUid()||e.by==='local'))?ownerNm():e.by&&e.by===curUid()?'انت':(byId('users',e.by)||{}).name||e.name||'مستخدم';
 function logText(e){const a=ACTS[e.act]||ACTS.edit;
  if(e.act==='login'||e.act==='logout'||e.act==='open')return `<b>${esc(logWho(e))}</b> ${a[0]}`;
+ if(e.act==='deny')return `<b>${esc(logWho(e))}</b> ${a[0]}${e.title?': '+esc(e.title):''}`;
  if(e.act==='batch')return `<b>${esc(logWho(e))}</b> ${esc(e.title)} <span class="num">(${fmt(e.n)} حركة)</span>`;
  if(e.col==='meta')return `<b>${esc(logWho(e))}</b> ${a[0]} الإعدادات${e.ch&&e.ch.length?' — '+esc(e.ch.map(x=>x[0]).join('، ')):''}`;
  return `<b>${esc(logWho(e))}</b> ${a[0]} ${esc(colLabel(e.col,byId(e.col,e.rid)))} <b>«${esc(e.title)}»</b>`}
@@ -1517,7 +1523,7 @@ function ago(t){const s=(Date.now()-t)/1e3;if(s<60)return'دلوقتي';if(s<360
 function logRow(e){const a=ACTS[e.act]||ACTS.edit;return `<button class="row" data-a="viewLog" data-id="${e.id}"><span class="th lg ${a[1]}">${ic(a[2])}</span><span class="m"><b class="lgt">${logText(e)}</b><small>${tm(e.t)} · ${esc(SECT[e.col]||'')}${e.dev?' · '+esc(e.dev):''}${e.ch&&e.ch.length&&e.act==='edit'?' · '+fmt(e.ch.length)+' تغيير':''}</small></span></button>`}
 const logList=()=>(S.log||[]).filter(e=>e&&e.t).sort((a,b)=>b.t-a.t);
 V.log=()=>{
- if(!role().owner)return band('سجل النشاط','')+`<div class="wrap"><div class="panel"><div class="empty"><b>السجل لصاحب البرنامج بس</b></div></div></div>`;
+ if(!role().owner){denyAlert('فتح سجل النشاط');return band('سجل النشاط','')+`<div class="wrap"><div class="panel"><div class="empty"><b>السجل لصاحب البرنامج بس</b></div></div></div>`}
  const all=logList(),td=today();
  const tdL=all.filter(e=>dkey(e.t)===td);
  const people=[...new Map(all.map(e=>[e.by,logWho(e)])).entries()];
@@ -1533,7 +1539,7 @@ V.log=()=>{
  ${seenP}
  ${people.length>1?`<div class="chips"><button data-a="lu" data-id="" aria-pressed="${!UI.lu}">الكل</button>${people.map(([id,n])=>`<button data-a="lu" data-id="${esc(id)}" aria-pressed="${UI.lu===id}">${esc(n)}</button>`).join('')}</div>`:''}
  <div class="bar"><label class="search">${ic('search')}<input id="qLog" type="search" placeholder="دوّر باسم صنف أو مورد أو أي كلمة" value="${esc(UI.lq)}" data-in="lq" aria-label="بحث"></label></div>
- <div class="bar"><select data-in="la" aria-label="نوع الحركة" style="flex:1"><option value="">كل الحركات</option>${[['add','إضافة'],['edit','تعديل'],['del','مسح'],['restore','استرجاع'],['batch','حركات مجمّعة'],['login','الدخول وفتح البرنامج']].map(([k,t])=>`<option value="${k}" ${UI.la===k?'selected':''}>${t}</option>`).join('')}</select><select data-in="ls" aria-label="القسم" style="flex:1"><option value="">كل الأقسام</option>${sects.map(s=>`<option ${UI.ls===s?'selected':''}>${s}</option>`).join('')}</select></div>
+ <div class="bar"><select data-in="la" aria-label="نوع الحركة" style="flex:1"><option value="">كل الحركات</option>${[['add','إضافة'],['edit','تعديل'],['del','مسح'],['restore','استرجاع'],['batch','حركات مجمّعة'],['login','الدخول وفتح البرنامج'],['deny','محاولات ممنوعة']].map(([k,t])=>`<option value="${k}" ${UI.la===k?'selected':''}>${t}</option>`).join('')}</select><select data-in="ls" aria-label="القسم" style="flex:1"><option value="">كل الأقسام</option>${sects.map(s=>`<option ${UI.ls===s?'selected':''}>${s}</option>`).join('')}</select></div>
  ${groups.length?groups.map(g=>`<div class="panel"><div class="ph"><h2>${dayTitle(g.k)}</h2><span class="tag">${fmt(g.l.length)}</span></div>${g.l.map(logRow).join('')}</div>`).join(''):`<div class="panel"><div class="empty">${all.length?'مفيش حركات بالفلتر ده.':'<b>لسه مفيش حركات</b>من دلوقتي أي إضافة أو تعديل أو مسح في البرنامج هتتسجل هنا باسم اللي عملها والوقت.'}</div></div>`}
  <div class="btns" style="justify-content:center">${L.length>UI.ln?`<button class="btn" data-a="logMore">عرض أكتر</button>`:''}${SY.fs&&SY.user?`<button class="btn" data-a="logOlder">${ic('cloud')}هات حركات أقدم</button>`:''}${all.length?`<button class="btn" data-a="exportLog">${ic('xls')}تصدير لـ Excel</button>`:''}</div>
  </div>`;
@@ -2476,7 +2482,7 @@ function backup(){const o={app:'FAM Tech',v:2,at:new Date().toISOString()};COLS.
 function restore(){const i=document.createElement('input');i.type='file';i.accept='.json,application/json';i.onchange=async()=>{try{const o=JSON.parse(await i.files[0].text());if(o.app!=='FAM Tech'||o.v!==2)throw 0;
  ask('الاسترجاع هيضيف بيانات النسخة على اللي موجود ويحدّث المتكرر منها. تكمل؟','استرجع',()=>{let n=0;logBatch('استرجع نسخة احتياطية','meta',()=>COLS.forEach(c=>c!=='log'&&(o[c]||[]).forEach(r=>{save(c,r,{quiet:1});n++})));render();toast(`اترجع ${n} سجل`)})}catch(e){toast('الملف ده مش نسخة احتياطية من FAM Tech 2')}};i.click()}
 /* ---------- إشعارات تليجرام ---------- */
-const TG_EMO={add:'➕',edit:'✏️',del:'🔴',restore:'♻️',login:'🔓',logout:'🔒',open:'👀',batch:'📦'};
+const TG_EMO={add:'➕',edit:'✏️',del:'🔴',restore:'♻️',login:'🔓',logout:'🔒',open:'👀',deny:'⛔',batch:'📦'};
 /* the bot token lives in fam/v2/priv (owner only, the server rules hide it from staff); meta keeps only the on/off choices */
 const tgCfg=()=>{const p=byId('priv','tg')||{};return{...(settings().tg||{}),token:p.token||'',chat:p.chat||''}};
 const tgSrv=()=>{const h=byId('priv','srv');return!!(h&&Date.now()-num(h.t)<10*60e3)};
@@ -2498,7 +2504,7 @@ async function tgFlush(){const q=tgQueue();if(!q.length||!navigator.onLine)retur
 function tgNotify(e){const c=tgCfg();if(!c.token||!c.chat||c.off||tgSrv())return;
  if(role().owner&&!c.self)return;
  if(AUTH_ACTS.includes(e.act)&&c.opens===false)return;
- if(c.delOnly&&!['del','login','open'].includes(e.act))return;
+ if(c.delOnly&&!['del','login','open','deny'].includes(e.act))return;
  const text=tgText(e);
  tgSend(text).then(ok=>{if(ok===null){const q=tgQueue();q.push(text);lsSet('fam2_tgq',JSON.stringify(q.slice(-100)))}});
 }
@@ -2508,7 +2514,7 @@ function tgRelay(e,initial){if(!role().owner||tgSrv()||!e||e.by===SY.uid)return;
  const cut=Date.now()-26*3600e3;for(const k in seen)if(seen[k]<cut)delete seen[k];lsSet('fam2_tgrel',JSON.stringify(seen));
  if(fresh){if(initial)return;lsSet('fam2_tgrel_on','1')}
  if(Date.now()-num(e.t)>12*3600e3)return;const c=tgCfg();if(!c.token||!c.chat||c.off)return;
- if(AUTH_ACTS.includes(e.act)&&c.opens===false)return;if(c.delOnly&&!['del','login','open'].includes(e.act))return;
+ if(AUTH_ACTS.includes(e.act)&&c.opens===false)return;if(c.delOnly&&!['del','login','open','deny'].includes(e.act))return;
  let t=e.msg||tgText(e);const u=byId('users',e.by);if(!u)t+='\n⚠️ الحركة دي من حساب مش متسجل في المستخدمين';else if(e.name&&u.name&&e.name!==u.name)t+='\n⚠️ الحساب الحقيقي: '+u.name;
  tgSend(t).then(ok=>{if(ok===null){const q=tgQueue();q.push(t);lsSet('fam2_tgq',JSON.stringify(q.slice(-100)))}})}
 addEventListener('online',()=>{tgFlush()});setTimeout(tgFlush,8000);
@@ -2617,7 +2623,7 @@ function push(c,rec){
  if(!SY.fs||!SY.user||!canWrite(c,rec))return;
  SY.pend++;syncChip();
  SY.fs.collection('fam').doc('v2').collection(c).doc(rec.id).set(JSON.parse(JSON.stringify(rec)))
-  .catch(e=>{if(e.code==='permission-denied'&&!role().owner){if(c==='rfq'||c==='rfqr')toast('العرض متبعتش للسيرفر — صاحب البرنامج محتاج يحدّث قواعد Firebase');else if(Date.now()-(SY.dnT||0)>60e3){SY.dnT=Date.now();toast('في تعديل ماتحفظش على السيرفر (مالكش صلاحية أو الشهر مقفول) — اتأكد من صاحب البرنامج',5000)}return}SY.st='err';SY.err=e.code||e.message})
+  .catch(e=>{if(e.code==='permission-denied'&&!role().owner){if(c!=='rfq'&&c!=='rfqr')denyAlert('السيرفر رفض '+(rec&&rec.del?'مسح ':'تعديل ')+(CL[c]||c)+(recTitle(c,rec)?' «'+recTitle(c,rec)+'»':''));if(c==='rfq'||c==='rfqr')toast('العرض متبعتش للسيرفر — صاحب البرنامج محتاج يحدّث قواعد Firebase');else if(Date.now()-(SY.dnT||0)>60e3){SY.dnT=Date.now();toast('في تعديل ماتحفظش على السيرفر (مالكش صلاحية أو الشهر مقفول) — اتأكد من صاحب البرنامج',5000)}return}SY.st='err';SY.err=e.code||e.message})
   .finally(()=>{SY.pend--;syncChip()});
 }
 function listen(){
@@ -2744,7 +2750,7 @@ function expiring(days=30){
 /* ---- المرتجعات ---- */
 function retForm(kind,id,{party,inv}={}){
  const K=RK[kind],src=id?byId(kind,id):null;
- if(!can(K.perm)){toast(NOPERM);return}
+ if(!can(K.perm)){noPerm('المرتجعات');return}
  const R=src?JSON.parse(JSON.stringify(src)):{id:uid(),ct:Date.now(),no:nextNo(kind),date:today(),[K.fk]:party||'',inv:'',lines:[],refund:0,acct:can('safe')?lastAcct():'',notes:''};
  const oldQ={};if(src)src.lines.forEach(l=>oldQ[l.item]=(oldQ[l.item]||0)+num(l.qty));
  const I=()=>R.inv?byId(K.inv,R.inv):null;
@@ -2804,7 +2810,7 @@ function retRow(kind,r){const K=RK[kind];return `<button class="row" data-a="vie
 
 /* ---- التحويل بين المخازن ---- */
 function trForm(fromId){
- if(!can('items')){toast(NOPERM);return}
+ if(!can('items')){noPerm('التحويل بين المخازن');return}
  if(!fromId){itemPicker(it=>it&&trForm(it.id));return}
  const it=byId('items',fromId);if(!it)return;const q=qtyOf(fromId);
  const o=sheet({title:'تحويل لمخزن تاني',body:`<div class="hero">${thumb(it)}<div><h4>${esc(it.name)}</h4><p>${esc(whName(it.wh))} · الموجود <b class="num">${plain(q)}</b> ${esc(it.unit||'')}</p></div></div>
@@ -3037,7 +3043,7 @@ const QK={
 };
 const qTotal=q=>purTotal({...q,paid:0});
 function qForm(kind,id,{party,lines,notes,onSaved}={}){
- const K=QK[kind],src=id?byId(kind,id):null;if(!can(K.perm)){toast(NOPERM);return}
+ const K=QK[kind],src=id?byId(kind,id):null;if(!can(K.perm)){noPerm(kind==='porders'?'أوامر الشراء':'عروض الأسعار');return}
  const Q=src?JSON.parse(JSON.stringify(src)):{id:uid(),ct:Date.now(),no:nextNo(kind),date:today(),until:addDays(today(),kind==='quotes'?14:7),[K.fk]:party||'',lines:lines||[],disc:0,status:'open',notes:notes||''};
  const o=sheet({title:src?`تعديل ${K.one} ${Q.no}`:K.one+' جديد',wide:true,body:`
  <div class="g2"><label class="fld"><span>${K.who} <em>*</em></span>${kind==='quotes'?cliField(Q.cust,K.pick):supField(Q.sup,K.pick)}</label><label class="fld"><span>التاريخ</span><input name="date" type="date" value="${Q.date}"></label></div>
@@ -3250,7 +3256,7 @@ const rfqLink=()=>!role().blocked&&(isMgr()||live('rfq').some(rfqMine));
 
 /* --- طلب التسعير نفسه (المدير) --- */
 function rfqForm(id){
- if(!isMgr()){toast(NOPERM);return}
+ if(!isMgr()){noPerm('عمل طلب تسعير');return}
  const src=id?byId('rfq',id):null;
  const Q=src?JSON.parse(JSON.stringify(src)):{id:uid(),ct:Date.now(),no:nextNo('rfq'),date:today(),until:addDays(today(),2),title:'',to:[],lines:[],notes:'',status:'open',by:curUid()};
  const U=live('users').filter(u=>u.active!==false).sort((a,b)=>a.name.localeCompare(b.name,'ar'));
@@ -3310,7 +3316,7 @@ function respForm(rid,{id,manual}={}){
  const r=byId('rfq',rid);if(!r||r.del)return;
  const xid=id||(manual?rid+'_m'+uid():rid+'_'+curUid()),src=byId('rfqr',xid),has=!!(src&&!src.del);
  const isMan=!!(manual||(src&&src.manual));
- if(isMan?!isMgr():!(rfqMine(r)||role().owner)){toast(NOPERM);return}
+ if(isMan?!isMgr():!(rfqMine(r)||role().owner)){noPerm('عرض على طلب تسعير مش متبعتله');return}
  if(r.status!=='open'&&!role().owner){toast('الطلب ده اتقفل');return}
  const X=has?JSON.parse(JSON.stringify(src)):{id:xid,rfq:rid,by:src?src.by:curUid(),manual:isMan?1:0,ct:Date.now(),date:today(),sup:'',supName:'',lines:[],days:'',pay:'',notes:''};delete X.del;
  const lineOf=it=>{let y=X.lines.find(z=>z.item===it);if(!y){y={item:it,price:'',na:false,note:''};X.lines.push(y)}return y};
@@ -3350,7 +3356,7 @@ function respForm(rid,{id,manual}={}){
 function viewRfq(id){
  const r=byId('rfq',id);if(!r||r.del)return;
  if(!isMgr()){
-  if(!rfqMine(r)){toast(NOPERM);return}
+  if(!rfqMine(r)){noPerm('فتح طلب تسعير مش متبعتله');return}
   if(r.status==='open'){respForm(id);return}
   const m=rfqMy(r),w=!!(m&&r.win===m.id),C=m&&respCalc(r,m);
   sheet({title:`طلب تسعير ${r.no}`,wide:true,body:`<div class="kv"><div><small>الحالة</small><b><span class="tag ${w?'ok':r.status==='lost'?'er':''}">${w?'اتختار عرضك':r.status==='won'?'اتختار عرض تاني':'الطلب اتلغى'}</span></b></div><div><small>عرضك</small><b>${m?money(C.tot):'مبعتش عرض'}</b></div></div>
@@ -3391,7 +3397,7 @@ function viewRfq(id){
 }
 function poFromRfq(id){
  const r=byId('rfq',id),x=r&&r.win&&byId('rfqr',r.win);if(!x||x.del){toast('اختار عرض الأول');return}
- if(!can('purchases')){toast(NOPERM);return}
+ if(!can('purchases')){noPerm('عمل أمر شراء من طلب تسعير');return}
  const C0=respCalc(r,x),NW=r.lines.filter(l=>C0.P[l.item]&&rfqIt(l).nw);
  if(NW.length){
   if(!canWrite('items',{})){toast('فيه أصناف جديدة في العرض ومحتاجة صلاحية الأصناف عشان تتسجل في المخزن');return}
@@ -3446,7 +3452,7 @@ const A={
    المرحلة التانية: الحسابات العامة، الموظفين والمرتبات، التقارير وقفل الشهر
    ========================================================= */
 const OWN_COLS=['je','emps','payroll','priv'];
-const ownerOnly=t=>band(t,'')+`<div class="wrap"><div class="panel"><div class="empty"><b>الصفحة دي لـ${esc(ownerNm())} بس</b>فيها حسابات ومرتبات مش لازم حد تاني يشوفها.</div></div></div>`;
+const ownerOnly=t=>(denyAlert('فتح '+t),band(t,''))+`<div class="wrap"><div class="panel"><div class="empty"><b>الصفحة دي لـ${esc(ownerNm())} بس</b>فيها حسابات ومرتبات مش لازم حد تاني يشوفها.</div></div></div>`;
 const pStart=p=>p==='all'?'':p.startsWith('Y:')?p.slice(2)+'-01-01':p+'-01';
 const mEnd=m=>m+'-'+String(new Date(+m.slice(0,4),+m.slice(5,7),0).getDate()).padStart(2,'0');
 const pEnd=p=>p==='all'?'9999-12-31':p.startsWith('Y:')?p.slice(2)+'-12-31':mEnd(p);
@@ -3458,7 +3464,7 @@ function prdSel(key,cur,{all=true}={}){const M=dataMonths(),Y=[...new Set(M.map(
 const DATED=['purchases','payments','adjust','custody','expenses','mfg','safe','sales','receipts','loans','sret','pret','transfers','cheques','je','payroll'];
 const closedUpTo=()=>settings().closed||'';
 const isClosedM=m=>!!m&&!!closedUpTo()&&m<=closedUpTo();
-function closeGuard(c,rec,prev){if(!DATED.includes(c))return;const m=[ym(rec&&rec.date),ym(prev&&prev.date),rec&&rec.month,prev&&prev.month].find(isClosedM);if(!m)return;
+function closeGuard(c,rec,prev){if(!DATED.includes(c))return;const m=[ym(rec&&rec.date),ym(prev&&prev.date),rec&&rec.month,prev&&prev.month].find(isClosedM);if(!m)return;denyAlert('تعديل '+(CL[c]||c)+' في شهر '+mName(m)+' المقفول');
  toast(`شهر ${mName(m)} مقفول — لو محتاج تعدّل فيه افتحه الأول من «التقارير وقفل الشهر»`);const e=new Error('closed');e.perm=1;throw e}
 
 /* ---------- الحسابات العامة (دفتر الأستاذ) ---------- */
@@ -3749,7 +3755,7 @@ Object.assign(A,{openGl:()=>go('gl'),openHr:()=>go('hr'),openRep:()=>go('rep'),g
 
 document.addEventListener('click',e=>{
  const g=e.target.closest('[data-go]');if(g){closeAll();go(g.dataset.go);return}
- const a=e.target.closest('[data-a]');if(a&&A[a.dataset.a]){e.preventDefault();if(!allowAct(a.dataset.a)){toast(NOPERM);return}A[a.dataset.a](a.dataset,a)}
+ const a=e.target.closest('[data-a]');if(a&&A[a.dataset.a]){e.preventDefault();if(!allowAct(a.dataset.a)){noPerm((a.getAttribute('aria-label')||a.textContent||'').trim()||a.dataset.a);return}A[a.dataset.a](a.dataset,a)}
 });
 document.addEventListener('input',e=>{
  const k=e.target.dataset&&e.target.dataset.in;if(!k)return;
