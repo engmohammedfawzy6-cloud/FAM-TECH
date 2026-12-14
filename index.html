@@ -644,12 +644,21 @@ function D(){
 function purTotal(p){const sub=(p.lines||[]).reduce((s,l)=>s+num(l.qty)*num(l.price),0);const net=sub-num(p.disc);return{sub,net,rem:net-num(p.paid)}}
 const qtyOf=id=>D().stock[id]??0;
 const whName=id=>whPath(id)||'بدون مخزن';
-const whKids=id=>live('warehouses').filter(w=>(w.parent||'')===id&&byId('warehouses',id));
-function whTree(){const all=live('warehouses'),ids=new Set(all.map(w=>w.id)),out=[];
- const walk=(pid,d)=>all.filter(w=>((w.parent&&ids.has(w.parent))?w.parent:'')===pid).forEach(w=>{if(out.some(x=>x.id===w.id))return;out.push({...w,d});if(d<8)walk(w.id,d+1)});
- walk('',0);return out}
-function whDesc(id){const s=new Set([id]);let ch=true;while(ch){ch=false;live('warehouses').forEach(w=>{if(w.parent&&s.has(w.parent)&&!s.has(w.id)){s.add(w.id);ch=true}})}return s}
-function whPath(id){const p=[];let w=byId('warehouses',id),g=0;while(w&&!w.del&&g++<10){p.unshift(w.name);w=w.parent?byId('warehouses',w.parent):null}return p.join(' › ')}
+/* المخزن ممكن يبقى جوه أكتر من مخزن: parents = كل اللي هو جواهم، و parent = أولهم (عشان النسخ القديمة) */
+function whPar(w){if(!w)return[];const L=Array.isArray(w.parents)&&w.parents.length?w.parents:(w.parent?[w.parent]:[]);
+ return [...new Set(L.filter(x=>{if(!x||x===w.id)return false;const q=byId('warehouses',x);return q&&!q.del}))]}
+const whKids=id=>byId('warehouses',id)?live('warehouses').filter(w=>whPar(w).includes(id)):[];
+function whTree(multi){const all=live('warehouses'),out=[],seen=new Set();
+ const walk=(pid,d,path)=>all.filter(w=>pid?whPar(w).includes(pid):!whPar(w).length).forEach(w=>{if(path.has(w.id)||(!multi&&seen.has(w.id)))return;seen.add(w.id);out.push({...w,d});if(d<8)walk(w.id,d+1,new Set([...path,w.id]))});
+ walk('',0,new Set());all.forEach(w=>{if(!seen.has(w.id)){seen.add(w.id);out.push({...w,d:0})}});return out}
+function whDesc(id){const s=new Set([id]);let ch=true;while(ch){ch=false;live('warehouses').forEach(w=>{if(!s.has(w.id)&&whPar(w).some(x=>s.has(x))){s.add(w.id);ch=true}})}return s}
+/* مربعات اختيار للمخازن اللي المخزن هيبقى جواها — من غير ولا علامة = مخزن رئيسي */
+function whChecks(sel,exclude){const ex=exclude?whDesc(exclude):new Set(),L=whTree().filter(w=>!ex.has(w.id));
+ if(!L.length)return'<div class="hint" style="margin:0">مفيش مخازن تانية — هيبقى مخزن رئيسي.</div>';
+ return `<div class="panel" style="margin:0;max-height:220px;overflow:auto;padding:6px 12px">${L.map(w=>`<label class="check" style="margin:6px 0;padding-inline-start:${w.d*20}px"><input type="checkbox" data-pw="${w.id}" ${sel.includes(w.id)?'checked':''}>${w.d?'<span style="color:var(--mu)">↳</span>':''}${esc(w.name)}</label>`).join('')}</div>`}
+const whPick=el=>[...el.querySelectorAll('[data-pw]')].filter(c=>c.checked).map(c=>c.dataset.pw);
+const whParRec=ps=>({parents:ps,parent:ps[0]||''});
+function whPath(id){const p=[];let w=byId('warehouses',id),g=0;while(w&&!w.del&&g++<10){p.unshift(w.name);w=whPar(w)[0]?byId('warehouses',whPar(w)[0]):null}return p.join(' › ')}
 function whOpts(sel,{exclude,root}={}){const ex=exclude?whDesc(exclude):new Set();return (root?`<option value="">${root}</option>`:'')+whTree().filter(w=>!ex.has(w.id)).map(w=>`<option value="${w.id}" ${w.id===sel?'selected':''}>${'   '.repeat(w.d)}${w.d?'↳ ':''}${esc(w.name)}</option>`).join('')}
 const supName=id=>(byId('suppliers',id)||{}).name||'بدون مورد';
 const nextNo=(c,f='no',start=1)=>S[c].reduce((m,r)=>Math.max(m,num(r[f])),start-1)+1;
@@ -878,8 +887,9 @@ V.items=()=>{
  let body='';
  if(!cur&&!UI.wall&&!q){
   const roots=whTree().filter(w=>!w.d),orph=all.filter(i=>!i.wh||!byId('warehouses',i.wh)||byId('warehouses',i.wh).del);
-  body=`<div class="ph0"><h2>المخازن</h2><button class="lnk" data-a="wall">كل الأصناف (${fmt(all.length)})</button></div>
-  ${roots.length?`<div class="whg">${roots.map(whCard).join('')}</div>`:empty('<b>مفيش مخازن</b>ضيف مخزن من المزيد ← المخازن.')}
+  const canWh=canWrite('warehouses',{});
+  body=`<div class="ph0"><h2>المخازن</h2><span style="display:flex;align-items:center;gap:6px">${canWh?`<button class="btn sm" data-a="whs">${ic('plus')}مخزن</button>`:''}<button class="lnk" data-a="wall">كل الأصناف (${fmt(all.length)})</button></span></div>
+  ${roots.length?`<div class="whg">${roots.map(whCard).join('')}</div>`:empty(canWh?`<b>مفيش مخازن</b>ابدأ بأول مخزن عشان تقسّم البضاعة عليه.<div class="btns" style="justify-content:center;margin-top:12px"><button class="btn pri" data-a="whs">${ic('plus')}مخزن جديد</button></div>`:'<b>مفيش مخازن</b>كلّم صاحب البرنامج يضيف مخزن.')}
   ${orph.length?`<div class="panel"><div class="ph"><h2>أصناف من غير مخزن</h2><span class="tag wn">${fmt(orph.length)}</span></div>${orph.sort(byName).map(itemRow).join('')}</div>`:''}
   ${!all.length?empty('<b>لسه مفيش أصناف</b>اضغط "صنف" عشان تضيف أول صنف.'):''}`;
  }else if(!cur){
@@ -887,9 +897,12 @@ V.items=()=>{
   body=`<div class="crumb"><button class="lnk" data-a="wh" data-id="">${ic('wh')}كل المخازن</button><span>›</span><b>${q?'نتيجة البحث':'كل الأصناف'}</b></div>
   <div class="panel">${L.length?L.map(itemRow).join(''):`<div class="empty">${all.length?'مفيش صنف بالاسم ده.':'<b>لسه مفيش أصناف</b>اضغط "صنف" عشان تضيف أول صنف.'}</div>`}</div>`;
  }else{
-  const w=byId('warehouses',cur),chain=[];{let x=w,g=0;while(x&&g++<10){chain.unshift(x);x=x.parent&&byId('warehouses',x.parent)}}
+  const w=byId('warehouses',cur);let chain=[];
+  {const tr=(UI.wtr||[]).map(i=>byId('warehouses',i));const ok=tr.length&&tr[tr.length-1]&&tr[tr.length-1].id===cur&&tr.every((x,i)=>x&&!x.del&&(i===0?!whPar(x).length:whPar(x).includes(tr[i-1].id)));
+   if(ok)chain=tr;else{let x=w,g=0;while(x&&g++<10){chain.unshift(x);const pp=whPar(x)[0];x=pp&&byId('warehouses',pp)}}}
+  const alsoIn=whPar(w).length>1?`<div class="hint" style="margin:-6px 2px 12px">المخزن ده موجود جوه: ${whPar(w).map(i=>esc(whName(i))).join('، ')}</div>`:'';
   const kids=whKids(cur),ds=whDesc(cur);
-  const crumb=`<div class="crumb"><button class="lnk" data-a="wh" data-id="">${ic('wh')}كل المخازن</button>${chain.map((x,i)=>`<span>›</span>${i===chain.length-1?`<b>${esc(x.name)}</b>`:`<button class="lnk" data-a="wh" data-id="${x.id}">${esc(x.name)}</button>`}`).join('')}</div>`;
+  const crumb=`<div class="crumb" style="justify-content:space-between"><span style="display:flex;align-items:center;flex-wrap:wrap;gap:6px"><button class="lnk" data-a="wh" data-id="">${ic('wh')}كل المخازن</button>${chain.map((x,i)=>`<span>›</span>${i===chain.length-1?`<b>${esc(x.name)}</b>`:`<button class="lnk" data-a="wh" data-id="${x.id}">${esc(x.name)}</button>`}`).join('')}</span>${canWrite('warehouses',{})?`<button class="btn sm" data-a="whs" data-id="${cur}">${ic('plus')}مخزن جواه</button>`:''}</div>`+alsoIn;
   if(q){const L=all.filter(i=>ds.has(i.wh)&&hit(i)).sort(byName);
    body=crumb+`<div class="panel">${L.length?L.map(i=>itemRow(i)).join(''):'<div class="empty">مفيش صنف بالاسم ده هنا.</div>'}</div>`}
   else{const own=all.filter(i=>i.wh===cur).sort(byName),dsi=all.filter(i=>ds.has(i.wh));
@@ -2406,24 +2419,32 @@ async function exportSafe(){const X=await XL();const AL=safeMoves();
 /* =========================================================
    More: warehouses, stock count, labels, excel, backup, settings
    ========================================================= */
-function whsSheet(){
- const draw=()=>whTree().map(w=>{const n=live('items').filter(i=>i.wh===w.id).length,k=whKids(w.id).length;return `<div class="row" style="padding-inline-start:${14+w.d*24}px">${w.d?'<span style="color:var(--mu)">↳</span>':''}<span class="th">${ic('wh')}</span><span class="m"><b>${esc(w.name)}</b><small>${fmt(n)} صنف${k?` · ${fmt(k)} مخزن جواه`:''}</small></span><button class="btn sm" data-ed="${w.id}">تعديل</button>${live('warehouses').length>1?`<button class="btn sm dan ic" style="width:36px" data-rm="${w.id}" aria-label="حذف">${ic('trash')}</button>`:''}</div>`}).join('');
+function whsSheet(pre){
+ if(!canWrite('warehouses',{})){toast(NOPERM);return}
+ const R0='مخزن رئيسي (مش جوه حاجة)',LBL=`مكانه — علّم على مخزن أو أكتر (من غير علامة = ${R0})`;
+ const draw=()=>whTree(true).map(w=>{const n=live('items').filter(i=>i.wh===w.id).length,k=whKids(w.id).length,ps=whPar(w);
+  return `<div class="row" style="padding-inline-start:${14+w.d*24}px">${w.d?'<span style="color:var(--mu)">↳</span>':''}<span class="th">${ic('wh')}</span><span class="m"><b>${esc(w.name)}</b><small>${fmt(n)} صنف${k?` · ${fmt(k)} مخزن جواه`:''}${ps.length>1?` · جوه ${ps.map(i=>esc(whName(i))).join(' و ')}`:''}</small></span><button class="btn sm" data-ed="${w.id}">تعديل</button>${live('warehouses').length>1?`<button class="btn sm dan ic" style="width:36px" data-rm="${w.id}" aria-label="حذف">${ic('trash')}</button>`:''}</div>`}).join('')||'<div class="empty">لسه مفيش مخازن.</div>';
  const o=sheet({title:'المخازن',body:`<div class="panel" data-l>${draw()}</div>
- <div class="panel"><div class="ph"><h2>مخزن جديد</h2></div><div style="padding:12px 14px"><label class="fld"><span>الاسم</span><input data-n placeholder="مثلاً: حديد"></label><label class="fld"><span>مكانه</span><select data-p>${whOpts('',{root:'مخزن رئيسي (مش جوه حاجة)'})}</select></label><button class="btn pri" style="width:100%" data-add>${ic('plus')}إضافة المخزن</button></div></div>`});
- o.refresh=()=>{$('[data-l]',o.el).innerHTML=draw();const p=$('[data-p]',o.el),v=p.value;p.innerHTML=whOpts(v,{root:'مخزن رئيسي (مش جوه حاجة)'})};
- $('[data-add]',o.el).onclick=()=>{const v=$('[data-n]',o.el).value.trim();if(!v){toast('اكتب اسم المخزن');return}const p=$('[data-p]',o.el).value;
-  if(live('warehouses').some(w=>(w.parent||'')===p&&norm(w.name)===norm(v))){toast('فيه مخزن بنفس الاسم في نفس المكان');return}
-  save('warehouses',{id:uid(),name:v,parent:p,ct:Date.now()});$('[data-n]',o.el).value='';o.refresh();toast(p?`اتضاف جوه ${whName(p)}`:'اتضاف المخزن')};
+ <div class="panel"><div class="ph"><h2>مخزن جديد</h2></div><div style="padding:12px 14px"><label class="fld"><span>الاسم</span><input data-n placeholder="مثلاً: حديد"></label><div class="fld"><span>${LBL}</span><div data-pl>${whChecks(pre&&byId('warehouses',pre)?[pre]:[])}</div></div><button class="btn pri" style="width:100%" data-add>${ic('plus')}إضافة المخزن</button></div></div>`});
+ setTimeout(()=>{try{$('[data-n]',o.el).focus()}catch(e){}},80);
+ $('[data-n]',o.el).onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();$('[data-add]',o.el).click()}};
+ o.refresh=()=>{$('[data-l]',o.el).innerHTML=draw();const pl=$('[data-pl]',o.el),v=whPick(pl);pl.innerHTML=whChecks(v)};
+ const dup=(v,ps,self)=>live('warehouses').some(w=>w.id!==self&&norm(w.name)===norm(v)&&(ps.length?whPar(w).some(x=>ps.includes(x)):!whPar(w).length));
+ $('[data-add]',o.el).onclick=()=>{const v=$('[data-n]',o.el).value.trim();if(!v){toast('اكتب اسم المخزن');return}const ps=whPick($('[data-pl]',o.el));
+  if(dup(v,ps)){toast('فيه مخزن بنفس الاسم في نفس المكان');return}
+  save('warehouses',{id:uid(),name:v,...whParRec(ps),ct:Date.now()});$('[data-n]',o.el).value='';o.refresh();render();
+  toast(ps.length?`اتضاف جوه ${ps.map(whName).join(' و ')}`:'اتضاف المخزن')};
  $('[data-l]',o.el).onclick=e=>{const r=e.target.closest('[data-ed]'),m=e.target.closest('[data-rm]');
-  if(r){const w=byId('warehouses',r.dataset.ed);const q=sheet({title:'تعديل مخزن',body:`<label class="fld"><span>الاسم</span><input data-v value="${esc(w.name)}" autofocus></label><label class="fld"><span>مكانه</span><select data-pp>${whOpts(w.parent||'',{exclude:w.id,root:'مخزن رئيسي (مش جوه حاجة)'})}</select></label>`,foot:`<button class="btn pri" data-ok>${ic('save')}حفظ</button>`});
-   $('[data-ok]',q.el).onclick=()=>{const n=$('[data-v]',q.el).value.trim();if(!n)return;save('warehouses',{...w,name:n,parent:$('[data-pp]',q.el).value});q.close();o.refresh();render()}}
+  if(r){const w=byId('warehouses',r.dataset.ed);const q=sheet({title:'تعديل مخزن',body:`<label class="fld"><span>الاسم</span><input data-v value="${esc(w.name)}" autofocus></label><div class="fld"><span>${LBL}</span>${whChecks(whPar(w),w.id)}</div>`,foot:`<button class="btn pri" data-ok>${ic('save')}حفظ</button>`});
+   $('[data-ok]',q.el).onclick=()=>{const n=$('[data-v]',q.el).value.trim();if(!n)return;const ps=whPick(q.el);
+    if(dup(n,ps,w.id)){toast('فيه مخزن بنفس الاسم في نفس المكان');return}
+    save('warehouses',{...w,name:n,...whParRec(ps)});q.close();o.refresh();render()}}
   if(m){const w=byId('warehouses',m.dataset.rm);const its=live('items').filter(i=>i.wh===w.id),kids=whKids(w.id);
-   const up=w.parent&&byId('warehouses',w.parent)?w.parent:'';
-   if(!its.length&&!kids.length){ask(`تمسح مخزن "${esc(w.name)}"؟`,'امسح',()=>{del('warehouses',w.id);if(UI.wh===w.id)UI.wh='';o.refresh()},true);return}
-   const others=whTree().filter(x=>!whDesc(w.id).has(x.id)||x.id!==w.id).filter(x=>x.id!==w.id);
-   const q=sheet({title:`مسح مخزن ${esc(w.name)}`,body:`${kids.length?`<p style="margin:0 0 10px">جواه <b>${fmt(kids.length)} مخزن</b> (${esc(kids.map(k=>k.name).join('، '))}). هيطلعوا ويبقوا ${up?'جوه '+esc(whName(up)):'مخازن رئيسية'}.</p>`:''}${its.length?`<p style="margin:0 0 12px">وفيه <b>${fmt(its.length)} صنف</b> هيتنقلوا بكمياتهم لـ:</p><label class="fld"><span>انقل الأصناف لـ</span><select data-to>${whOpts(others[0]&&others[0].id,{exclude:null})}</select></label>`:''}`,foot:`<button class="btn dan" data-ok>${ic('trash')}امسح المخزن</button>`});
+   const up=whPar(w);const reKid=k=>{const ps=whPar(k).filter(x=>x!==w.id);return whParRec(ps.length?ps:up.filter(x=>x!==k.id))};
+   if(!its.length&&!kids.length){ask(`تمسح مخزن "${esc(w.name)}"؟`,'امسح',()=>{del('warehouses',w.id);if(UI.wh===w.id)UI.wh='';o.refresh();render()},true);return}
+   const q=sheet({title:`مسح مخزن ${esc(w.name)}`,body:`${kids.length?`<p style="margin:0 0 10px">جواه <b>${fmt(kids.length)} مخزن</b> (${esc(kids.map(k=>k.name).join('، '))}). هيفضلوا في باقي أماكنهم، واللي ملوش مكان تاني هيبقى ${up.length?'جوه '+esc(up.map(whName).join(' و ')):'مخزن رئيسي'}.</p>`:''}${its.length?`<p style="margin:0 0 12px">وفيه <b>${fmt(its.length)} صنف</b> هيتنقلوا بكمياتهم لـ:</p><label class="fld"><span>انقل الأصناف لـ</span><select data-to>${whOpts(up[0]||'')}</select></label>`:''}`,foot:`<button class="btn dan" data-ok>${ic('trash')}امسح المخزن</button>`});
    if($('[data-to]',q.el))[...$('[data-to]',q.el).options].forEach(op=>{if(op.value===w.id)op.remove()});
-   $('[data-ok]',q.el).onclick=()=>{const to=$('[data-to]',q.el)?.value;logBatch(`مسح مخزن ${w.name}`,'warehouses',()=>{kids.forEach(k=>save('warehouses',{...k,parent:up},{quiet:1}));its.forEach(i=>save('items',{...i,wh:to},{quiet:1}));del('warehouses',w.id)});if(UI.wh===w.id)UI.wh='';q.close();o.refresh();render();toast('اتمسح المخزن')}}};
+   $('[data-ok]',q.el).onclick=()=>{const to=$('[data-to]',q.el)?.value;logBatch(`مسح مخزن ${w.name}`,'warehouses',()=>{kids.forEach(k=>save('warehouses',{...k,...reKid(k)},{quiet:1}));its.forEach(i=>save('items',{...i,wh:to},{quiet:1}));del('warehouses',w.id)});if(UI.wh===w.id)UI.wh='';q.close();o.refresh();render();toast('اتمسح المخزن')}}};
 }
 function stockCount(){
  const whs=live('warehouses');let wh=UI.wh||whs[0]?.id;const cnt={};
@@ -2942,7 +2963,7 @@ function homeCharts(){
  const ts=days.reduce((s,d)=>s+S0[d],0),tp=days.reduce((s,d)=>s+P0[d],0);
  const since=addDays(today(),-29),inR=d=>d>=since;
  const byIt={},byCu={},byWh={};
- live('sales').filter(p=>inR(p.date||'')).forEach(p=>{const t=purTotal(p),k=t.sub?t.net/t.sub:1;byCu[p.cust]=(byCu[p.cust]||0)+t.net;(p.lines||[]).forEach(l=>{const v=num(l.qty)*num(l.price)*k;byIt[l.item]=(byIt[l.item]||0)+v;const it=byId('items',l.item);let w=it&&byId('warehouses',it.wh),g=0;while(w&&w.parent&&byId('warehouses',w.parent)&&g++<9)w=byId('warehouses',w.parent);const wn=w?w.name:'بدون مخزن';byWh[wn]=(byWh[wn]||0)+v})});
+ live('sales').filter(p=>inR(p.date||'')).forEach(p=>{const t=purTotal(p),k=t.sub?t.net/t.sub:1;byCu[p.cust]=(byCu[p.cust]||0)+t.net;(p.lines||[]).forEach(l=>{const v=num(l.qty)*num(l.price)*k;byIt[l.item]=(byIt[l.item]||0)+v;const it=byId('items',l.item);let w=it&&byId('warehouses',it.wh),g=0;while(w&&whPar(w)[0]&&g++<9)w=byId('warehouses',whPar(w)[0]);const wn=w?w.name:'بدون مخزن';byWh[wn]=(byWh[wn]||0)+v})});
  const top=(o,n=5)=>Object.entries(o).filter(x=>x[1]>0).sort((a,b)=>b[1]-a[1]).slice(0,n);
  const list=(L,name,act)=>{const m=Math.max(1,...L.map(x=>x[1]));return L.length?L.map(([k,v])=>`<button class="row" ${act?`data-a="${act}" data-id="${esc(k)}"`:''}><span class="m"><b>${esc(name(k))}</b><span class="barm"><i style="width:${(v/m*100).toFixed(1)}%"></i></span></span><span class="e"><b>${fmt(v)}</b></span></button>`).join(''):'<div class="empty">مفيش مبيعات في آخر 30 يوم.</div>'};
  return `<div class="panel"><div class="ph"><h2>حركة آخر 30 يوم</h2><span class="hint lg2" style="margin:0"><i class="ad" style="--c:var(--ac)"></i>مبيعات ${fmt(ts)} · <i class="ad" style="--c:var(--nv2)"></i>مشتريات ${fmt(tp)}</span></div>
@@ -3193,7 +3214,7 @@ V.charts=()=>{
   const cols=[cS&&sec('الأصناف الأكثر مبيعًا','بالقيمة',gList(top(its,itName),{act:'viewItem'})),cS&&sec('أكبر العملاء','',gList(top(cus,k=>k===WALKIN?'عميل نقدي':cliName(k)),{act:'viewCli'})),cP&&sec('أكبر الموردين','',gList(top(sus,supName),{act:'viewSup'}))].filter(Boolean);
   if(cols.length)out.push(`<div class="split3">${cols.join('')}</div>`)}
  /* المخزون */
- {const d=D(),by={};live('items').forEach(i=>{const q=Math.max(0,d.stock[i.id]||0);if(!q)return;let w=byId('warehouses',i.wh),g=0;while(w&&w.parent&&byId('warehouses',w.parent)&&g++<9)w=byId('warehouses',w.parent);const n=w?w.name:'بدون مخزن';(by[n]=by[n]||{c:0,s:0,n:0});by[n].c+=q*num(i.buy);by[n].s+=q*num(i.sell||i.buy);by[n].n++});
+ {const d=D(),by={};live('items').forEach(i=>{const q=Math.max(0,d.stock[i.id]||0);if(!q)return;let w=byId('warehouses',i.wh),g=0;while(w&&whPar(w)[0]&&g++<9)w=byId('warehouses',whPar(w)[0]);const n=w?w.name:'بدون مخزن';(by[n]=by[n]||{c:0,s:0,n:0});by[n].c+=q*num(i.buy);by[n].s+=q*num(i.sell||i.buy);by[n].n++});
   const ws=Object.entries(by).sort((a,b)=>b[1].c-a[1].c);const RW={keys:ws.map(w=>w[0]),lab:k=>k.length>12?k.slice(0,11)+'…':k};
   const low=live('items').filter(i=>!isFA(i)&&qClass(i)).length,out0=live('items').filter(i=>!isFA(i)&&qClass(i)==='q-out').length;
   out.push(sec('المخزون حسب المخزن',`دلوقتي · ${fmt(low)} صنف قرب يخلص · ${fmt(out0)} خلص`,ws.length&&(seeCost()||O)?svgBars(RW,[...(seeCost()?[{n:'بسعر الشراء',c:'var(--nv2)',v:ws.map(w=>r2(w[1].c))}]:[]),...(O?[{n:'بسعر البيع',c:'var(--ac)',v:ws.map(w=>r2(w[1].s))}]:[])],{h:170}):ws.length?'<div class="empty">القيم ظاهرة لصاحب البرنامج بس.</div>':'<div class="empty">المخزن فاضي.</div>'));
@@ -3428,9 +3449,9 @@ function printRfq(r){printHTML(`<div class="doc">${docHead('طلب تسعير','
    ========================================================= */
 const A={
  newItem:()=>itemForm(null),viewItem:d=>viewItem(d.id),newPur:()=>purForm(null),viewPur:d=>viewPur(d.id),
- newSup:()=>supForm(null),viewSup:d=>viewSup(d.id),wh:d=>{UI.wh=d.id;UI.wall=false;UI.q='';render();scrollTo(0,0)},wall:()=>{UI.wall=true;UI.wh='';render()},
+ newSup:()=>supForm(null),viewSup:d=>viewSup(d.id),wh:d=>{const t=UI.wtr||[];UI.wtr=!d.id?[]:t.includes(d.id)?t.slice(0,t.indexOf(d.id)+1):(UI.wh&&t[t.length-1]===UI.wh&&whKids(UI.wh).some(k=>k.id===d.id)?[...t,d.id]:(whPar(byId('warehouses',d.id)).length?[]:[d.id]));UI.wh=d.id;UI.wall=false;UI.q='';render();scrollTo(0,0)},wall:()=>{UI.wall=true;UI.wh='';render()},
  scanFind:()=>scan(c=>{const h=findByCode(c);if(h)viewItem(h.id);else ask(`الباركود <b class="num">${esc(c)}</b> مش متسجل. تضيفه كصنف جديد؟`,'ضيف صنف',()=>itemForm(null,{preset:{barcode:c}}))}),
- webOrders,webInfo,import:importSheet,exportItems,backup,restore,whs:whsSheet,stockCount,labels:labelsSheet,company:companySheet,units:unitsSheet,tg:tgSheet,lock:lockSheet,sync:syncSheet,
+ webOrders,webInfo,import:importSheet,exportItems,backup,restore,whs:d=>whsSheet(d&&d.id),stockCount,labels:labelsSheet,company:companySheet,units:unitsSheet,tg:tgSheet,lock:lockSheet,sync:syncSheet,
  newExp:()=>expForm(null),newAsset:()=>expForm(null),viewExp:d=>viewExp(d.id),newCust:()=>custForm(null),viewCust:d=>custForm(d.id),
  etab:d=>{UI.et=d.id;render()},ecat:d=>{UI.ecat=d.id;if(d.id)UI.et='mov';render()},printCust,exportExp,cats:catsSheet,
  users:usersSheet,logout,openMfg:()=>go('mfg'),newMfg:()=>mfgForm(null),viewMfg:d=>viewMfg(d.id),mtab:d=>{UI.mt=d.id;render()},bomEdit:d=>bomEdit(d.id),bomNew:()=>itemPicker(it=>bomEdit(it.id)),settleCust:()=>settleForm(),eh:d=>{UI.eh=d.id;render()},viewSettle:d=>viewSettle(d.id),quick:()=>quickSheet(),openLog:()=>go('log'),viewLog:d=>viewLog(d.id),lu:d=>{UI.lu=d.id;UI.ln=150;render()},logMore:()=>{UI.ln+=150;render()},logOlder,exportLog,
