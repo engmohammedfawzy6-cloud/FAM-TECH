@@ -190,7 +190,7 @@ td.was{color:var(--mu);text-decoration:line-through}.q-in{color:var(--ok)!import
 input,select,textarea{width:100%;height:46px;border-radius:10px;border:1px solid var(--ln);background:var(--sf);padding:0 12px;font-size:16px;outline:0}
 textarea{height:80px;padding:10px 12px;resize:vertical}
 input:focus,select:focus,textarea:focus{border-color:var(--ac);box-shadow:0 0 0 3px #F28C2833}
-input[type=number],input.ltr{direction:ltr;text-align:right}
+input[type=number],input[data-nf],input.ltr{direction:ltr;text-align:right}
 .g2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .g3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px}
 .inrow{display:flex;gap:8px}
@@ -524,6 +524,21 @@ const num=v=>{const n=parseFloat(String(v??'').replace(/[٠-٩]/g,d=>'٠١٢٣٤
 const r2=n=>Math.round((+n||0)*100)/100;
 const nf=n=>{const v=r2(n),neg=v<0,[i,d]=Math.abs(v).toFixed(2).split('.');const s=i.replace(/\B(?=(\d{3})+(?!\d))/g,',')+(d!=='00'?'.'+d.replace(/0$/,''):'');return (neg?'-':'')+s};
 const fmt=n=>`<span class="num">${nf(n)}</span>`;
+/* خانات الأرقام بتتكتب بفواصل الآلاف وانت بتكتب (50,000) — num() بيشيل الفواصل وقت الحساب */
+const nfDigits=v=>String(v??'').replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[٫]/g,'.');
+function nfText(v){let t=nfDigits(v).replace(/[^\d.\-]/g,'');if(!t)return'';const neg=t[0]==='-';t=t.replace(/-/g,'');
+ const i=t.indexOf('.');let a=i<0?t:t.slice(0,i),b=i<0?null:t.slice(i+1).replace(/\./g,'');a=a.replace(/^0+(?=\d)/,'');
+ return (neg?'-':'')+a.replace(/\B(?=(\d{3})+(?!\d))/g,',')+(b===null?'':'.'+b)}
+const NFD=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value');
+function nfPrep(el){if(el.dataset.nf!==undefined)return;const v=NFD.get.call(el);el.type='text';el.dataset.nf='';el.setAttribute('inputmode','decimal');el.autocomplete='off';
+ Object.defineProperty(el,'value',{configurable:true,get(){return NFD.get.call(this)},set(x){NFD.set.call(this,nfText(x))}});NFD.set.call(el,nfText(v))}
+function nfScan(root){if(!root||!root.querySelectorAll)return;if(root.matches&&root.matches('input[type=number]'))nfPrep(root);root.querySelectorAll('input[type=number]').forEach(nfPrep)}
+document.addEventListener('input',e=>{const el=e.target;if(!el||el.dataset==null||el.dataset.nf===undefined)return;
+ const raw=NFD.get.call(el),pos=el.selectionStart??raw.length,keep=nfDigits(raw.slice(0,pos)).replace(/[^\d.\-]/g,'').length,out=nfText(raw);
+ if(out===raw)return;NFD.set.call(el,out);let k=0,c=0;while(c<out.length&&k<keep){if(/[\d.\-]/.test(out[c]))k++;c++}try{el.setSelectionRange(c,c)}catch(x){}},true);
+new MutationObserver(ms=>ms.forEach(m=>m.addedNodes.forEach(n=>n.nodeType===1&&nfScan(n)))).observe(document.documentElement,{childList:true,subtree:true});
+document.addEventListener('DOMContentLoaded',()=>nfScan(document.body));
+
 const money=n=>`${fmt(n)} <small>ج.م</small>`;
 const plain=nf;
 const today=()=>{const d=new Date();d.setMinutes(d.getMinutes()-d.getTimezoneOffset());return d.toISOString().slice(0,10)};
