@@ -100,7 +100,7 @@ button svg{width:20px;height:20px;flex:none}
 .stats button{all:unset;cursor:pointer;display:block;background:var(--band);padding:10px 12px}.stats button:focus-visible{outline:2px solid var(--ac)}
 .stats em{display:block;font-style:normal;color:var(--bandMu);font-size:11.5px;margin-top:2px}
 .bsel{width:auto;height:30px;padding:0 10px;font-size:13px;background:transparent;color:var(--bandTx);border:1px solid #ffffff33;border-radius:8px;margin-top:8px}.bsel option{color:#000}
-@media (min-width:640px){.stats{grid-template-columns:repeat(4,1fr)}.stats.s6{grid-template-columns:repeat(3,1fr)}}@media (min-width:1100px){.stats.s6{grid-template-columns:repeat(6,1fr)}}
+@media (min-width:640px){.stats{grid-template-columns:repeat(4,1fr)}.stats.s6{grid-template-columns:repeat(3,1fr)}}@media (min-width:1100px){.stats.s6{grid-template-columns:repeat(var(--n,6),1fr)}}
 
 /* ---------- surfaces ---------- */
 .whg{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px;margin-bottom:16px}
@@ -849,21 +849,23 @@ function homeOrders(){
 }
 V.home=()=>{
  const d=D(),items=live('items');
- let cost=0,sell=0;items.forEach(i=>{if(isFA(i))return;const q=Math.max(0,d.stock[i.id]);cost+=q*num(i.buy);sell+=q*num(i.sell)});
+ let cost=0,sell=0,faV=0;items.forEach(i=>{const q=Math.max(0,d.stock[i.id]);if(isFA(i)){faV+=q*num(i.buy);return}cost+=q*num(i.buy);sell+=q*num(i.sell)});
  const owe=Object.values(d.supBal).reduce((s,v)=>s+v,0);
  const low=items.filter(i=>!isFA(i)&&qClass(i)).sort((a,b)=>qtyOf(a.id)-qtyOf(b.id));
  const purs=[...live('sales').map(r=>({k:'c',r})),...live('purchases').map(r=>({k:'s',r}))].sort((a,b)=>(b.r.date||'').localeCompare(a.r.date||'')||(b.r.ct||0)-(a.r.ct||0)).slice(0,6);
  const owed=Object.values(d.cliBal).reduce((s,v)=>s+v,0);
  const M=UI.hm||today().slice(0,7),ms=monthStats(M),R0=role();
- const months=[...new Set([today().slice(0,7),...[...live('sales'),...live('purchases')].map(x=>ym(x.date)).filter(Boolean)])].sort().reverse();
+ const dirIt=items.filter(i=>num(i.open)>0&&ym(i.od)===M),dirV=dirIt.reduce((a,i)=>a+num(i.open)*num(i.buy),0);
+ const months=[...new Set([today().slice(0,7),...[...live('sales'),...live('purchases')].map(x=>ym(x.date)),...items.map(i=>ym(i.od))].filter(Boolean))].sort().reverse();
  const cell=(t,v,a,sub,cls='')=>`<${a?`button data-a="${a}"`:'div'}><small>${t}</small><b class="${cls}">${fmt(v)}</b>${sub?`<em>${sub}</em>`:''}</${a?'button':'div'}>`;
  const C=cashSplit();
  const cells=[R0.owner?cell('مكسب البضاعة',ms.profit,'profitSheet',ms.sales?`${nf(ms.sales?ms.profit/ms.sales*100:0)}٪ من المبيعات`:'',ms.profit<0?'q-low':''):'',
   can('sales')||R0.owner?cell('مبيعات الشهر',ms.sales,'',`${fmt(ms.ns)} فاتورة`):'',
-  can('purchases')||R0.owner?cell('مشتريات الشهر',ms.purch,'',`${fmt(ms.np)} فاتورة`):'',
+  can('purchases')||R0.owner?cell('مشتريات الشهر',ms.purch+dirV,'',`${fmt(ms.np)} فاتورة${dirV?` + ${fmt(dirIt.length)} صنف اتضاف مباشرة`:''}`):'',
+  seeCost()||R0.owner?`<button data-go="items"><small>المخزن</small><b>${fmt(cost)}</b><em>${sell?`بسعر البيع ${nf(sell)}`:'بسعر الشراء'}${faV?` · أصول ${nf(faV)}`:''}</em></button>`:'',
   can('safe')?cell('الكاش',C.cash,'openSafe',C.parts.length>1?C.parts.map(x=>esc(x[0])+' '+nf(x[1])).join(' · '):''):'',
   ...['vf','ip'].map(k=>{if(!can('safe'))return'';const S=kindSplit(k);return cell(k==='vf'?'فودافون كاش':'انستاباي',S.tot,'openSafe',S.parts.length>1?S.parts.map(x=>esc(x[0])+' '+nf(x[1])).join(' · '):'')})].filter(Boolean);
- const st=`<select class="bsel" data-in="hm" aria-label="الشهر">${months.map(m=>`<option value="${m}" ${m===M?'selected':''}>${mName(m)}</option>`).join('')}</select><div class="stats s6">${cells.join('')}</div>`;
+ const st=`<select class="bsel" data-in="hm" aria-label="الشهر">${months.map(m=>`<option value="${m}" ${m===M?'selected':''}>${mName(m)}</option>`).join('')}</select><div class="stats s6" style="--n:${cells.length}">${cells.join('')}</div>`;
  const tot=`<div class="panel"><div class="accs"><div class="cell"><small>ليك عند العملاء</small><b>${fmt(owed)}</b></div><div class="cell"><small>عليك للموردين</small><b>${fmt(owe)}</b></div>${seeCost()?`<div class="cell"><small>المخزون بسعر الشراء</small><b>${fmt(cost)}</b></div>`:''}<div class="cell"><small>المخزون بسعر البيع</small><b>${fmt(sell)}</b></div></div></div>`;
  return band(settings().company.name||'FAM Cairo','المبيعات والمشتريات والمخزون',st)+`<div class="wrap">
  <div class="qa q6">
