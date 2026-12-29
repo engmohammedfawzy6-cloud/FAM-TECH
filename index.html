@@ -1770,7 +1770,7 @@ function bomEdit(id){
 /* =========================================================
    Item form + view
    ========================================================= */
-function itemForm(id,{preset={},onSaved}={}){
+function itemForm(id,{preset={},onSaved,inPur}={}){
  const it=id?{...byId('items',id)}:{id:uid(),code:nextNo('items','code',1001),name:'',wh:preset.wh||(UI.wh||live('warehouses')[0]?.id||''),unit:preset.unit||settings().units[0]||'قطعة',buy:'',sell:'',open:'',min:'',barcode:'',sup:'',notes:'',img:'',...preset};
  const isNew=!id;
  const o=sheet({title:isNew?'صنف جديد':'تعديل صنف',body:`
@@ -1782,8 +1782,9 @@ function itemForm(id,{preset={},onSaved}={}){
  <label class="fld"><span>سعر البيع</span><input name="sell" type="number" inputmode="decimal" min="0" step="any" value="${esc(it.sell)}"></label></div>
  <label class="fld"><span>سعر الجملة <small class="hint" style="display:inline">(لعملاء الجملة — سيبه فاضي لو زي سعر البيع)</small></span><input name="whole" type="number" inputmode="decimal" min="0" step="any" value="${esc(it.whole||'')}"></label>
  <p class="hint" data-profit></p><p class="hint ok" data-fah style="display:none">ده مخزن أصول ثابتة — الصنف ليه <b>سعر شراء بس</b>، ومش هيظهر في البيع ولا نقطة البيع ولا عروض الأسعار.</p>
- <div class="g2">${isNew||!D().moves[it.id]?.some(m=>m.pid||m.sid)?`<label class="fld"><span>الكمية الموجودة دلوقتي</span><input name="open" type="number" inputmode="decimal" min="0" step="any" value="${esc(it.open)}"></label>`:`<label class="fld"><span>رصيد أول المدة</span><input name="open" type="number" inputmode="decimal" step="any" value="${esc(it.open)}"></label>`}
+ <div class="g2">${isNew||!D().moves[it.id]?.some(m=>m.pid||m.sid)?`<label class="fld"><span>${inPur?'كمية عندك من قبل الفاتورة':'الكمية الموجودة دلوقتي'}</span><input name="open" type="number" inputmode="decimal" min="0" step="any" value="${esc(it.open)}"></label>`:`<label class="fld"><span>رصيد أول المدة</span><input name="open" type="number" inputmode="decimal" step="any" value="${esc(it.open)}"></label>`}
  <label class="fld"><span>نبّهني لما يوصل لـ</span><input name="min" type="number" inputmode="decimal" min="0" step="any" value="${esc(it.min)}" placeholder="مثلاً 5"></label></div>
+ ${inPur?'<p class="hint">الكمية اللي اشتريتها اكتبها في الفاتورة نفسها بعد الحفظ، مش هنا، عشان متتحسبش مرتين.</p>':''}
  <label class="fld"><span>الباركود</span><div class="inrow"><input name="barcode" class="ltr" value="${esc(it.barcode)}" placeholder="امسحه أو سيبه فاضي وهيتعمل لوحده" autocomplete="off"><button type="button" class="btn ic" data-scan aria-label="مسح بالكاميرا">${ic('scan')}</button></div></label>
  <p class="hint" data-bc></p>
  <label class="fld"><span>المورد المعتاد</span>${supField(it.sup,'—')}</label>
@@ -1866,7 +1867,8 @@ function adjustForm(id){
 /* =========================================================
    Item picker (for purchases)
    ========================================================= */
-function itemPicker(onPick0,{noFA}={}){
+function itemPicker(onPick0,{noFA,pur}={}){
+ const newIt=preset=>itemForm(null,{preset:{...(pur?pur():{}),...preset},onSaved:onPick,inPur:!!pur});
  const onPick=it=>{if(noFA&&it&&noSellFA(it))return;onPick0(it)};
  const o=sheet({title:'اختار صنف',body:`<div class="bar"><label class="search">${ic('search')}<input data-q type="search" placeholder="اكتب اسم الصنف أو امسح الباركود" autofocus autocomplete="off"></label><button class="btn ic" data-scan aria-label="مسح">${ic('scan')}</button></div><div class="panel" data-list></div>`});
  const inp=$('[data-q]',o.el),lst=$('[data-list]',o.el);
@@ -1874,8 +1876,8 @@ function itemPicker(onPick0,{noFA}={}){
   lst.innerHTML=(inp.value.trim()?`<button class="row" data-new><span class="th">${ic('plus')}</span><span class="m"><b>صنف جديد: ${esc(inp.value.trim())}</b><small>مش متسجل؟ ضيفه من هنا</small></span></button>`:'')+(L.map(i=>`<button class="row" data-pick="${i.id}">${thumb(i)}<span class="m"><b>${esc(i.name)}</b><small>${esc(whName(i.wh))} · شراء ${fmt(i.buy)}</small></span><span class="e"><b class="${qClass(i)}">${fmt(qtyOf(i.id))}</b><small>${esc(i.unit||'')}</small></span></button>`).join('')||(!inp.value.trim()?`<div class="empty">مفيش أصناف لسه. اكتب اسم الصنف وضيفه من هنا.</div>`:''))};
  draw();inp.oninput=draw;
  inp.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();const h=findByCode(inp.value);if(h){o.close();onPick(h)}else{const b=$('[data-pick]',lst);if(b)b.click()}}};
- $('[data-scan]',o.el).onclick=()=>scan(c=>{const h=findByCode(c);if(h){o.close();onPick(h)}else{inp.value='';o.close();toast('الباركود ده مش متسجل — ضيفه كصنف جديد');itemForm(null,{preset:{barcode:c},onSaved:onPick})}});
- lst.onclick=e=>{const p=e.target.closest('[data-pick]');if(p){o.close();onPick(byId('items',p.dataset.pick));return}if(e.target.closest('[data-new]')){const n=inp.value.trim();o.close();itemForm(null,{preset:{name:n},onSaved:onPick})}};
+ $('[data-scan]',o.el).onclick=()=>scan(c=>{const h=findByCode(c);if(h){o.close();onPick(h)}else{inp.value='';o.close();toast('الباركود ده مش متسجل — ضيفه كصنف جديد');newIt({barcode:c})}});
+ lst.onclick=e=>{const p=e.target.closest('[data-pick]');if(p){o.close();onPick(byId('items',p.dataset.pick));return}if(e.target.closest('[data-new]')){const n=inp.value.trim();o.close();newIt({name:n})}};
 }
 
 /* =========================================================
@@ -1893,7 +1895,7 @@ function purForm(id,{sup,preset,onSaved}={}){
  <label class="fld"><span>رقم فاتورة المورد (لو فيه)</span><input name="ref" class="ltr" value="${esc(P.ref)}"></label>
  ${dueFields(P)}
  <div data-lines></div>
- <button type="button" class="addl" data-add>${ic('plus')}إضافة صنف للفاتورة</button>
+ <div class="${canWrite('items')?'g2':''}"><button type="button" class="addl" data-add>${ic('search')}اختار صنف متسجل</button>${canWrite('items')?`<button type="button" class="addl" data-newit>${ic('plus')}صنف جديد</button>`:''}</div>
  <div class="tot" data-tot></div>
  <label class="check"><input type="checkbox" name="upd" ${upd?'checked':''}>حدّث سعر الشراء في الأصناف بأسعار الفاتورة دي</label>
  <label class="fld"><span>ملاحظات</span><textarea name="notes">${esc(P.notes)}</textarea></label>`,
@@ -1908,7 +1910,8 @@ function purForm(id,{sup,preset,onSaved}={}){
  L.oninput=e=>{const k=e.target.dataset.k;if(!k)return;const box=e.target.closest('.line'),l=P.lines[+box.dataset.i];if(k==='exp'){l.exp=e.target.value;return}l[k]=num(e.target.value);$('[data-lt]',box).value=plain(num(l.qty)*num(l.price));drawT()};
  L.onclick=e=>{if(e.target.closest('[data-rm]')){P.lines.splice(+e.target.closest('.line').dataset.i,1);drawL()}};
  const addIt=it=>{if(!it)return;const ex=P.lines.find(l=>l.item===it.id);if(ex){ex.qty=num(ex.qty)+1;toast('زودت الكمية')}else P.lines.push({item:it.id,qty:1,price:num(it.buy)});drawL();setTimeout(()=>{const ins=$$('.line [data-k=qty]',o.el);const t=ex?null:ins[ins.length-1];if(t){t.focus();t.select()}},80)};
- $('[data-add]',o.el).onclick=()=>itemPicker(addIt);
+ $('[data-add]',o.el).onclick=()=>itemPicker(addIt,{pur:()=>({sup:P.sup})});
+ $('[data-newit]',o.el)?.addEventListener('click',()=>itemForm(null,{preset:{sup:P.sup},onSaved:addIt,inPur:true}));
  const DU=wireDue(o.el,P,()=>'suppliers');
  wireSup(o.el,'اختار المورد',id=>{P.sup=id;DU.pick(id)});
  drawL();
