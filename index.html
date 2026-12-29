@@ -1424,7 +1424,9 @@ function userForm(id){
  <div class="fld"><span>يقدر يعمل إيه</span><div class="panel" style="margin:0">${PERMS.map(([k,t,s])=>`<label class="row" style="cursor:pointer"><input type="checkbox" data-p="${k}" ${u.perms&&u.perms[k]?'checked':''} style="width:20px;height:20px;accent-color:var(--ac)"><span class="m"><b>${t}</b><small>${s}</small></span></label>`).join('')}</div></div>
  <p class="hint">أي مستخدم يقدر يشوف البيانات. اللي مش متعلّم عليه بيبقى مشاهدة بس.</p>
  ${id?`<label class="check"><input type="checkbox" name="active" ${u.active!==false?'checked':''}>الحساب شغال</label><p class="hint">مينفعش تغيّر الباسورد بتاعه من هنا. لو نسيه، أوقف الحساب ده واعمله حساب جديد، أو خليه يغيّره بنفسه من المزيد ← المزامنة.</p>`:''}`,
- foot:`<button class="btn pri" data-ok>${ic('save')}${id?'حفظ':'اعمل الحساب'}</button>`});
+ foot:`${id?`<button class="btn dan" data-del>${ic('trash')}حذف المستخدم</button>`:''}<button class="btn pri" data-ok>${ic('save')}${id?'حفظ':'اعمل الحساب'}</button>`});
+ /* soft delete: access stops at once (role() and the server rules both check del), the name stays on old records and in the log */
+ if(id)$('[data-del]',o.el).onclick=()=>ask(`تحذف المستخدم <b>${esc(u.name)}</b>؟<br><br>هيختفي من القائمة ومش هيقدر يدخل البرنامج تاني. الحركات اللي سجّلها قبل كده هتفضل زي ما هي باسمه.`,'احذفه',()=>{const c=byId('users',id);if(!c||c.del){o.close();return}save('users',{...c,active:false,del:1});o.close();USH&&USH.refresh();toast('اتحذف المستخدم')},true);
  const f=n=>$(`[name=${n}]`,o.el);
  const perms=()=>{const p={};$$('[data-p]',o.el).forEach(c=>{if(c.checked)p[c.dataset.p]=true});return p};
  $('[data-ok]',o.el).onclick=async ev=>{
@@ -1434,6 +1436,8 @@ function userForm(id){
   if(!/^[a-z0-9._-]{3,}$/.test(un)){toast('اسم الدخول بالإنجليزي، 3 حروف على الأقل ومن غير مسافات');return}
   if(pw.length<6){toast('الباسورد لازم 6 حروف أو أرقام على الأقل');return}
   if(live('users').some(x=>x.username===un)){toast('اسم الدخول ده متسجل قبل كده');return}
+  const old=S.users.find(x=>x.del&&x.username===un);
+  if(old){const pm=perms();ask(`اسم الدخول <b class="num">${esc(un)}</b> كان لمستخدم اتحذف (${esc(old.name)}). ترجّعه بالاسم والصلاحيات اللي اخترتها دلوقتي؟<br><br>هيدخل بالباسورد القديم بتاعه، مش اللي كتبته هنا. لو ده شخص تاني، دوس رجوع واختار اسم دخول مختلف.`,'رجّعه',()=>{save('users',{...old,name,perms:pm,active:true,del:0});o.close();USH&&USH.refresh();toast('رجع المستخدم')});return}
   const b=ev.currentTarget;b.disabled=true;b.textContent='بيعمل الحساب…';
   try{
    const app=firebase.apps.find(a=>a.name==='sec')||firebase.initializeApp(FBC,'sec');
